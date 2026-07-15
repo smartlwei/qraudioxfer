@@ -1,35 +1,38 @@
-<!-- Draft: tailor this after pointing to the repo's entry files -->
 # Copilot / AI Agent Instructions — qraudioxfer
 
 Overview
-- Repo currently has no source files checked in. This file is a discovery-first checklist and working template for AI contributors.
+- This repository is a static documentation and browser prototype project for a QR + audio air-gap file transfer design.
+- Key files are `README.md`, `qr_file_transfer.html`, `docs/`, and `pages/`.
+- There is no compiled backend; edits should stay focused on docs, HTML/JS prototype logic, and GitHub Pages site structure.
 
-Discovery checklist (run before edits)
-- Check for `README.md`, `Makefile`, `scripts/`, `package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `CMakeLists.txt`, `Dockerfile`, and `.github/workflows/`.
-- Identify main entrypoints: look for `cmd/`, `src/`, `app/`, `server/`, or `main.*` files.
+Discovery checklist
+- Verify the project entry files:
+  - `README.md` at root
+  - `qr_file_transfer.html` prototype page
+  - `docs/*.md` documentation source
+  - `pages/` generated static site files for GitHub Pages
+- No `package.json`, `go.mod`, or other language manifest exists in this repository.
 
-Architecture guidance
-- If `cmd/<name>/` exists, treat each as a separate binary. Prefer changes in `pkg/` or `internal/` for shared logic.
-- If `api/` or `server/` exist alongside `frontend/`, expect clear API contracts—look for openapi/swagger, proto files, or HTTP handlers.
-
-Build & test commands (how to infer)
-- Prefer repository scripts (`Makefile`, `scripts/`). Otherwise infer from language:
-  - Node: use `npm`/`yarn` scripts in `package.json`.
-  - Python: use `pytest` and `requirements.txt`/`pyproject.toml`.
-  - Go: `go test ./...` and `go build ./...`.
+Build & run guidance
+- The site is static. Use a simple local server for testing:
+  - `python3 -m http.server 8000`
+  - open `http://localhost:8000/qr_file_transfer.html` or `pages/index.html`
+- There is no build step required unless adding external JS packages; prefer CDN imports for the prototype.
 
 Repository-specific conventions
-- Mirror existing logging, config-loading, and error-handling patterns found in nearby files.
-- Respect any CI steps in `.github/workflows/` — they indicate required environment, services, or secrets.
+- Docs live in `docs/` as markdown and are mirrored into `pages/docs/` as plain HTML for GitHub Pages.
+- The prototype is self-contained in `qr_file_transfer.html` and copied into `pages/qr_file_transfer.html` for publishing.
+- Keep `pages/` paths site-relative and avoid hardcoded absolute root links.
 
-Integration points
-- Look for external services in CI, `Dockerfile`, and dependency manifests; note API clients and SDKs used.
+Cross-component notes
+- `pages/index.html` is the GitHub Pages landing page; it must link to `pages/README.html`, `pages/docs/`, and `pages/qr_file_transfer.html`.
+- Updates to `docs/*.md` should be reflected in the corresponding `pages/docs/*.html` pages if the site is intended for publication.
 
 If uncertain
-- Ask the user for the project's language, primary entrypoint, and canonical build/test commands. Do not change behavior until confirmed.
+- Ask the user for whether the current repo should remain static only, or if they want a more robust build pipeline.
+- Confirm whether `pages/` should be treated as generated output or hand-maintained site content before making sweeping changes.
 
 Edit & PR rules
-- Make minimal, well-tested changes; include verification steps in PRs when integration tests are not available.
-
-Next steps for me
-- Point me to the primary files (or push sources); I'll update this file with concrete commands and examples.
+- Keep changes minimal and documentation-focused.
+- For HTML/JS prototype edits, verify behavior in a browser and ensure the page remains loadable from `pages/qr_file_transfer.html`.
+- For docs changes, preserve Markdown readability and update both source docs and static page copies if needed.

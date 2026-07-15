@@ -28,5 +28,14 @@ Developer notes
 - For audio, WebAudio-based FSK/Chirp libraries are recommended; `quiet.js` / `libquiet` provide robust modulation.
 - Test with small text files first and iterate environment presets.
 
+Deployment notes
+- The published GitHub Pages site uses the `pages/` folder. The landing page is `pages/index.html` and the prototype is available at `pages/qr_file_transfer.html`.
+- For local testing, run:
+
+```bash
+python3 -m http.server 8000
+# then open http://localhost:8000/qr_file_transfer.html or http://localhost:8000/pages/index.html
+```
+
 Limitations
 - Environmental conditions (light, noise) affect reliability. Large files (>10MB) are slow; consider physical transfer.

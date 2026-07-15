@@ -146,6 +146,12 @@ python3 -m http.server 8000
 - Add robust Reed-Solomon or Fountain code support for high-loss environments.
 - Provide an automated test page that simulates both sender and receiver in same browser tab for development and debugging.
 
+## Deployment
+
+- The repo publishes a GitHub Pages site from the `pages/` folder.
+- Update both `docs/*.md` and `pages/docs/*.html` when changing documentation.
+- Preview locally with `python3 -m http.server 8000`, then open `http://localhost:8000/pages/index.html`.
+
 ---
 
 If you want, I can now:
