@@ -1,0 +1,32 @@
+# Usage
+
+Quickstart (local testing)
+
+1. Save the single-page tool `qr_file_transfer.html` into the repository root or any web-accessible folder.
+2. Serve the directory locally for easy access from phone and desktop (optional):
+
+```bash
+python3 -m http.server 8000
+# Open http://localhost:8000/qr_file_transfer.html on both devices
+```
+
+Sender workflow
+1. Open page in desktop browser.
+2. Choose file → compute metadata → click `Start handshake`.
+3. Optionally tune environment preset (poor/medium/good).
+4. Sender waits for receiver resume/missing-list audio; then begins parallel QR/audio transmission.
+
+Receiver workflow
+1. Open page on phone browser.
+2. Allow camera and microphone access.
+3. Accept metadata handshake; optionally load existing `.partial` to resume.
+4. Start scanning; monitor point-matrix for progress.
+5. When complete, click `Save` to download the assembled file.
+
+Developer notes
+- Use `jsQR` for decoding and `qrcode` for generation.
+- For audio, WebAudio-based FSK/Chirp libraries are recommended; `quiet.js` / `libquiet` provide robust modulation.
+- Test with small text files first and iterate environment presets.
+
+Limitations
+- Environmental conditions (light, noise) affect reliability. Large files (>10MB) are slow; consider physical transfer.
