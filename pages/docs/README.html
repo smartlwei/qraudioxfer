@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>qraudioxfer Docs Overview</title>
+  <style>body{font-family:system-ui,Arial;line-height:1.65;margin:32px;max-width:950px} a{color:#0d6efd} pre{background:#f8f9fa;padding:12px;overflow:auto;border-radius:10px}</style>
+</head>
+<body>
+  <h1>QR+Audio Hybrid File Transfer — Documentation</h1>
+  <p>This documentation describes the hybrid QR (visual) + audio (acoustic) air-gap file transfer design discussed interactively. It summarizes architecture, protocol, usage, configuration presets, partial-resume workflow, developer notes and limitations.</p>
+  <h2>Overview</h2>
+  <p>A single-page, browser-only tool transfers files between two nearby devices without network/cloud services by combining two channels:</p>
+  <ul>
+    <li>Visual channel: sequence of QR codes displayed on the sender's screen and read by the receiver's camera.</li>
+    <li>Acoustic channel: modulated audio signals played by the sender and decoded by the receiver's microphone; the receiver uses audio to send lightweight feedback (ACK/NACK/missing-list) back to the sender.</li>
+  </ul>
+  <p>The hybrid design uses parallel channels to increase throughput and robustness: audio is used for higher-throughput bulk data and feedback, while QR provides a reliable visual fallback and metadata transport.</p>
+  <h2>Key features</h2>
+  <ul>
+    <li>Handshake metadata phase</li>
+    <li>Chunking with compact headers and checksums</li>
+    <li>Parallel QR + audio channels</li>
+    <li>Audio-based feedback and missing-block reports</li>
+    <li>Partial/resume checkpoint support</li>
+    <li>Progress visualization using a point-matrix grid</li>
+    <li>Environment presets for different noise/light conditions</li>
+  </ul>
+  <h2>Related pages</h2>
+  <ul>
+    <li><a href="architecture.html">Architecture</a></li>
+    <li><a href="protocol.html">Protocol</a></li>
+    <li><a href="usage.html">Usage</a></li>
+  </ul>
+</body>
+</html>

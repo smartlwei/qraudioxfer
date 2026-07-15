@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>qraudioxfer Architecture</title>
+  <style>body{font-family:system-ui,Arial;line-height:1.65;margin:32px;max-width:950px} a{color:#0d6efd}</style>
+</head>
+<body>
+  <h1>Architecture</h1>
+  <p>The tool is a single-page, client-side web app (HTML + JavaScript) intended to run in a browser on both sender and receiver devices. It uses two parallel channels:</p>
+  <ul>
+    <li><strong>Visual:</strong> QR code sequences displayed on-screen and read by the receiver camera.</li>
+    <li><strong>Acoustic:</strong> audio modulation sent by the sender and decoded by the receiver microphone; audio is primarily used for higher-throughput bulk data and as the feedback channel.</li>
+  </ul>
+  <h2>Major components</h2>
+  <ul>
+    <li>UI layer: single-page interface with modes for Sender and Receiver, configuration presets, and point-matrix progress view.</li>
+    <li>Encoder/Decoder: chunking, header packing, Base64 (for QR) and compact binary (for audio), checksum calculation.</li>
+    <li>QR generation & scan: <code>qrcode</code> (generator) on sender and <code>jsQR</code> (decoder) on receiver.</li>
+    <li>Audio modem: WebAudio-based modulator/demodulator.</li>
+    <li>Persistence: receiver <code>.partial</code> checkpoints containing bitmap of received chunks for resume.</li>
+  </ul>
+  <h2>Data flow</h2>
+  <ol>
+    <li>Sender computes metadata and transmits a metadata handshake.</li>
+    <li>Receiver acknowledges handshake and may send a resume/missing-list via audio.</li>
+    <li>Sender schedules chunk transmission across channels.</li>
+    <li>Receiver decodes chunks, validates checksums, updates the grid UI, and emits small audio ACK/NACK messages.</li>
+    <li>Sender receives feedback and retransmits missing chunks or parity blocks.</li>
+  </ol>
+  <h2>Why this structure</h2>
+  <p>Combining QR + audio provides redundancy and throughput: QR is robust but slow; audio is faster but can be noisy. Parallel channels increase effective throughput and resilience.</p>
+  <p><a href="README.html">Back to docs overview</a></p>
+</body>
+</html>

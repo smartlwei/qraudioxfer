@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>qraudioxfer Usage</title>
+  <style>body{font-family:system-ui,Arial;line-height:1.65;margin:32px;max-width:950px} a{color:#0d6efd} pre{background:#f8f9fa;padding:12px;border-radius:10px;overflow:auto}</style>
+</head>
+<body>
+  <h1>Usage</h1>
+  <h2>Quickstart (local testing)</h2>
+  <ol>
+    <li>Save the single-page tool <code>qr_file_transfer.html</code> into the repository root.</li>
+    <li>Serve the directory locally for easy access from phone and desktop (optional):
+      <pre>python3 -m http.server 8000</pre>
+    </li>
+    <li>Open <code>http://localhost:8000/qr_file_transfer.html</code> on both devices.</li>
+  </ol>
+  <h2>Sender workflow</h2>
+  <ol>
+    <li>Open page in desktop browser.</li>
+    <li>Choose file → compute metadata → click <strong>开始握手</strong>.</li>
+    <li>Set environment preset as needed.</li>
+    <li>Wait for receiver feedback and begin parallel QR/audio transmission.</li>
+  </ol>
+  <h2>Receiver workflow</h2>
+  <ol>
+    <li>Open page on phone browser.</li>
+    <li>Allow camera and microphone access.</li>
+    <li>Accept metadata handshake; optionally load <code>.partial</code> to resume.</li>
+    <li>Start scanning; monitor point-matrix progress.</li>
+    <li>When complete, click <strong>保存接收文件</strong> to download the assembled file.</li>
+  </ol>
+  <h2>Developer notes</h2>
+  <ul>
+    <li>Use <code>jsQR</code> for decoding and <code>qrcode</code> for generation.</li>
+    <li>Use WebAudio API for audio modulation; libraries like <code>quiet.js</code> or <code>libquiet</code> can improve reliability.</li>
+    <li>Test with small text files first and adjust presets.</li>
+  </ul>
+  <h2>Limitations</h2>
+  <ul>
+    <li>Environmental conditions affect reliability.</li>
+    <li>Large files (&gt;10MB) are slow; physical transfer is preferable.</li>
+  </ul>
+  <p><a href="README.html">Back to docs overview</a></p>
+</body>
+</html>

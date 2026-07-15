@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>qraudioxfer Protocol</title>
+  <style>body{font-family:system-ui,Arial;line-height:1.65;margin:32px;max-width:950px} a{color:#0d6efd} pre{background:#f8f9fa;padding:12px;border-radius:10px;overflow:auto}</style>
+</head>
+<body>
+  <h1>Protocol</h1>
+  <h2>Metadata (handshake)</h2>
+  <p>Sent at start: <code>fileId</code>, <code>filename</code>, <code>size</code>, <code>hash</code> (SHA-256), <code>chunkSize</code>, <code>totalChunks</code>, <code>version</code>, <code>timestamp</code>.</p>
+  <p>Encoded as JSON and transmitted over QR and short audio burst.</p>
+  <pre>{
+  "type": "meta",
+  "fileId": "<UUID or hash>",
+  "filename": "example.bin",
+  "size": 1234567,
+  "hash": "<sha256>",
+  "chunkSize": 256,
+  "totalChunks": 4824,
+  "version": 1,
+  "timestamp": 1610000000000
+}</pre>
+  <h2>Chunk header</h2>
+  <p>Fields:</p>
+  <ul>
+    <li><code>fileId</code></li>
+    <li><code>index</code></li>
+    <li><code>offset</code></li>
+    <li><code>size</code></li>
+    <li><code>checksum</code> (CRC32)</li>
+  </ul>
+  <p>Payloads are raw bytes; for QR use Base64 encoding.</p>
+  <h2>Feedback messages</h2>
+  <p>Receiver → sender: compact list or ranges of missing chunk indexes or ACK confirmation.</p>
+  <p>Feedback can be compressed and encoded as a short audio burst.</p>
+  <h2>Redundancy</h2>
+  <p>Optional use of Fountain/RaptorQ or Reed-Solomon parity blocks to tolerate random loss without explicit retransmission.</p>
+  <h2>Presets</h2>
+  <ul>
+    <li><strong>poor:</strong> small chunks, high redundancy, low audio bitrate.</li>
+    <li><strong>medium:</strong> balanced defaults.</li>
+    <li><strong>good:</strong> large chunks, low redundancy, high audio bitrate.</li>
+  </ul>
+  <h2>Partial checkpoint (<code>.partial</code>)</h2>
+  <p>Receiver saves metadata and received chunk bitmap to resume later.</p>
+  <p>At handshake, receiver loads <code>.partial</code>, computes missing ranges and emits feedback so sender resumes only missing chunks.</p>
+  <p><a href="README.html">Back to docs overview</a></p>
+</body>
+</html>

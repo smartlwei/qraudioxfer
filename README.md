@@ -10,6 +10,8 @@ Quick links
 - Architecture: `docs/architecture.md`
 - Protocol: `docs/protocol.md`
 - Usage: `docs/usage.md`
+- GitHub Pages site: `pages/index.html`
+- Prototype page: `qr_file_transfer.html`
 
 Notes
 - This project focuses on local, client-side implementations (single-page HTML + JS) and is intended for experimentation and authorized use only.
