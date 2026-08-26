@@ -91,6 +91,10 @@
                 <label>当前文件</label>
                 <div id="senderFileInfo">未选择文件</div>
             </div>
+            <div>
+                <label>发送状态</label>
+                <div id="senderStatus">等待操作</div>
+            </div>
             <div class="progress"><div id="senderProgress" class="bar"></div></div>
             <div>
                 <label>当前二维码</label>
@@ -116,10 +120,15 @@
                 <video id="receiverVideo" autoplay playsinline muted></video>
                 <canvas id="receiverCanvas" width="420" height="420" style="display:none;"></canvas>
             </div>
+            <div>
+                <label>接收状态</label>
+                <div id="receiverStatus">等待操作</div>
+            </div>
             <div class="progress"><div id="receiverProgress" class="bar"></div></div>
             <div class="log" id="receiverLog"></div>
             <div class="control-row">
                 <button onclick="downloadReceived()">保存接收文件</button>
+                <button onclick="savePartial()" class="secondary">保存 partial</button>
                 <button onclick="emitFeedback()" class="secondary">输出反馈音</button>
             </div>
         </div>
@@ -149,6 +158,7 @@ const state = {
     chunks: [],
     totalChunks: 0,
     fileId: '',
+    fileHash: '',
     sending: false,
     currentIndex: 0,
     qrTimer: null,
@@ -156,10 +166,18 @@ const state = {
     stream: null,
     audioStream: null,
     audioProcessor: null,
+    audioContext: null,
+    audioListening: false,
     receivedChunks: {},
     receivedMeta: null,
     partial: null,
     pendingFeedback: [],
+    awaitingFeedback: false,
+    pendingMissing: [],
+    pendingMissingIndex: 0,
+    feedbackTimer: null,
+    lastQrText: '',
+    lastQrAt: 0,
     gridCells: []
 };
 
@@ -176,6 +194,14 @@ function logPanel(panel, text) {
     const el = document.getElementById(panel + 'Log');
     el.innerHTML += `<div>${new Date().toLocaleTimeString()} - ${text}</div>`;
     el.scrollTop = el.scrollHeight;
+}
+
+function updateSenderStatus(text) {
+    document.getElementById('senderStatus').textContent = text;
+}
+
+function updateReceiverStatus(text) {
+    document.getElementById('receiverStatus').textContent = text;
 }
 
 function updateLabels() {
@@ -209,17 +235,23 @@ function switchMode(mode) {
     logPanel(mode === 'sender' ? 'sender' : 'receiver', `切换到 ${mode === 'sender' ? '发送' : '接收'} 模式`);
 }
 
-function prepareFile() {
+async function prepareFile() {
     const file = document.getElementById('fileInput').files[0];
     if (!file) return;
     state.file = file;
     document.getElementById('senderFileInfo').textContent = `${file.name} (${file.size} 字节)`;
-    state.fileId = `${file.name}-${file.size}-${Date.now()}`;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
         state.fileBuffer = new Uint8Array(reader.result);
-        logPanel('sender', `已读取文件：${file.name}`);
+        updateSenderStatus('正在计算 SHA-256...');
+        const hash = await sha256Hex(state.fileBuffer);
+        if (state.file !== file) return;
+        state.fileHash = hash;
+        state.fileId = hash.slice(0, 24);
+        updateSenderStatus('文件已就绪');
+        logPanel('sender', `已读取文件：${file.name}，SHA-256 ${hash.slice(0, 12)}…`);
     };
+    reader.onerror = () => updateSenderStatus('文件读取失败');
     reader.readAsArrayBuffer(file);
 }
 
@@ -243,6 +275,7 @@ function makeMeta() {
         fileId: state.fileId,
         filename: state.file.name,
         size: state.file.size,
+        hash: state.fileHash,
         chunkSize: Number(controls.chunkSize.value),
         totalChunks: state.totalChunks,
         version: 1,
@@ -264,51 +297,79 @@ function encodeChunk(chunk) {
 }
 
 function startHandshake() {
-    if (!state.file || !state.fileBuffer) return alert('请先选择并加载文件');
+    if (!state.file || !state.fileBuffer || !state.fileHash) return alert('请等待文件读取和哈希计算完成');
     chunkFile();
     const meta = makeMeta();
     state.sending = true;
+    state.awaitingFeedback = true;
     state.currentIndex = 0;
+    state.pendingMissing = [];
+    state.pendingMissingIndex = 0;
     state.receivedChunks = {};
     state.receivedMeta = null;
     initGrid(state.totalChunks);
+    updateSenderStatus('已发送握手元数据，等待接收端反馈...');
     logPanel('sender', '开始握手，发送元数据');
     displayQRCode(JSON.stringify(meta));
     sendAudio(JSON.stringify(meta), () => {
-        logPanel('sender', '元数据音频发送完成，进入分块传输');
-        state.qrTimer = setTimeout(() => sendNextChunk(), Number(controls.qrFrameMs.value));
+        logPanel('sender', '元数据音频发送完成，等待反馈');
     });
+    if (state.feedbackTimer) clearTimeout(state.feedbackTimer);
+    state.feedbackTimer = setTimeout(() => {
+        if (state.awaitingFeedback) {
+            state.awaitingFeedback = false;
+            updateSenderStatus('未收到反馈，开始发送全部块');
+            logPanel('sender', '未收到反馈，开始发送全部块');
+            sendNextChunk();
+        }
+    }, 5000);
 }
 
-function sendNextChunk() {
-    if (!state.sending) return;
-    if (state.currentIndex >= state.totalChunks) {
-        logPanel('sender', '所有块已安排发送，进入待反馈阶段');
-        return;
-    }
-    const chunk = state.chunks[state.currentIndex];
+function sendChunk(chunk, onComplete) {
     const payload = encodeChunk(chunk);
     const channel = chunk.index % 2 === 0 ? 'audio' : 'qr';
+    setGridCell(chunk.index, 'blue');
     if (channel === 'qr') {
         displayQRCode(payload);
-        setGridCell(chunk.index, 'blue');
         logPanel('sender', `QR 发送块 ${chunk.index}`);
+        state.qrTimer = setTimeout(onComplete, Number(controls.qrFrameMs.value));
     } else {
         displayQRCode(JSON.stringify({ type:'marker', message:`Audio chunk ${chunk.index}` }));
         sendAudio(payload, () => {
             logPanel('sender', `音频发送块 ${chunk.index}`);
+            onComplete();
         });
-        setGridCell(chunk.index, 'blue');
     }
-    const progress = ((chunk.index + 1) / state.totalChunks) * 100;
+}
+
+function sendNextChunk() {
+    if (!state.sending) return;
+    let chunk = null;
+    if (state.pendingMissing.length > 0) {
+        if (state.pendingMissingIndex < state.pendingMissing.length) {
+            const index = state.pendingMissing[state.pendingMissingIndex++];
+            chunk = state.chunks[index];
+        }
+    } else if (state.currentIndex < state.totalChunks) {
+        chunk = state.chunks[state.currentIndex++];
+    }
+    if (!chunk) {
+        logPanel('sender', '所有块已发送完成，等待最终反馈');
+        updateSenderStatus('已完成发送，等待接收端确认');
+        return;
+    }
+    const sentCount = state.pendingMissing.length > 0 ? state.pendingMissingIndex : state.currentIndex;
+    const progress = Math.floor((sentCount / state.totalChunks) * 100);
     document.getElementById('senderProgress').style.width = `${progress}%`;
-    state.currentIndex++;
-    state.qrTimer = setTimeout(sendNextChunk, Number(controls.qrFrameMs.value));
+    sendChunk(chunk, sendNextChunk);
 }
 
 function stopSender() {
     state.sending = false;
     if (state.qrTimer) clearTimeout(state.qrTimer);
+    if (state.feedbackTimer) clearTimeout(state.feedbackTimer);
+    stopAudioListener();
+    updateSenderStatus('已停止');
     logPanel('sender', '已停止发送');
 }
 
@@ -366,6 +427,30 @@ function crc32(bytes) {
     return (crc ^ 0xffffffff) >>> 0;
 }
 
+async function sha256Hex(bytes) {
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function validMeta(msg) {
+    return msg && msg.type === 'meta' && msg.version === 1 &&
+        typeof msg.fileId === 'string' && msg.fileId.length > 0 &&
+        typeof msg.filename === 'string' && msg.filename.length > 0 &&
+        Number.isSafeInteger(msg.size) && msg.size >= 0 &&
+        Number.isSafeInteger(msg.chunkSize) && msg.chunkSize > 0 && msg.chunkSize <= 4096 &&
+        Number.isSafeInteger(msg.totalChunks) && msg.totalChunks >= 0 && msg.totalChunks <= 100000 &&
+        msg.totalChunks === Math.ceil(msg.size / msg.chunkSize) &&
+        /^[a-f0-9]{64}$/.test(msg.hash || '');
+}
+
+function validChunk(msg, meta, bytes) {
+    if (!meta || msg.fileId !== meta.fileId || !Number.isSafeInteger(msg.index) ||
+        msg.index < 0 || msg.index >= meta.totalChunks || msg.offset !== msg.index * meta.chunkSize ||
+        msg.size !== bytes.length || bytes.length > meta.chunkSize) return false;
+    const expectedSize = msg.index === meta.totalChunks - 1 ? meta.size - msg.offset : meta.chunkSize;
+    return bytes.length === expectedSize;
+}
+
 async function startReceiver() {
     if (state.receiverRunning) return;
     try {
@@ -403,10 +488,7 @@ function stopReceiver() {
         state.stream.getTracks().forEach(track => track.stop());
         state.stream = null;
     }
-    if (state.audioProcessor) {
-        state.audioProcessor.disconnect();
-        state.audioProcessor = null;
-    }
+    stopAudioListener();
     state.receiverRunning = false;
     logPanel('receiver', '接收已停止');
 }
@@ -424,7 +506,12 @@ function scanFrame() {
     const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const code = jsQR(imageData.data, imageData.width, imageData.height);
     if (code) {
-        handleIncomingText(code.data);
+        const now = performance.now();
+        if (code.data !== state.lastQrText || now - state.lastQrAt > 1000) {
+            state.lastQrText = code.data;
+            state.lastQrAt = now;
+            handleIncomingText(code.data);
+        }
     }
     requestAnimationFrame(scanFrame);
 }
@@ -433,12 +520,30 @@ function handleIncomingText(text) {
     try {
         const msg = JSON.parse(text);
         if (msg.type === 'meta') {
+            if (!validMeta(msg)) {
+                logPanel('receiver', '忽略了无效的元数据');
+                return;
+            }
+            const canResume = state.partial && state.partial.meta && state.partial.meta.fileId === msg.fileId &&
+                state.partial.meta.hash === msg.hash;
             state.receivedMeta = msg;
-            state.receivedChunks = {};
+            if (!canResume) state.receivedChunks = {};
             initGrid(msg.totalChunks);
             logPanel('receiver', `收到元数据: ${msg.filename} (${msg.size} 字节)`);
+            if (canResume) {
+                Object.keys(state.receivedChunks).forEach(i => setGridCell(Number(i), 'yellow'));
+                logPanel('receiver', '当前已加载 partial，将发送缺失列表');
+                updateReceiverStatus('已加载 partial，准备发送反馈');
+                setTimeout(emitFeedback, 800);
+            } else {
+                updateReceiverStatus('等待数据块');
+            }
         } else if (msg.type === 'chunk' && state.receivedMeta && msg.fileId === state.receivedMeta.fileId) {
             const bytes = base64ToUint8Array(msg.data);
+            if (!validChunk(msg, state.receivedMeta, bytes)) {
+                logPanel('receiver', `忽略了字段无效的块 ${msg.index}`);
+                return;
+            }
             const expected = crc32(bytes);
             if (expected !== msg.checksum) {
                 logPanel('receiver', `块 ${msg.index} 校验失败`);
@@ -464,6 +569,7 @@ function updateReceiverProgress() {
     document.getElementById('receiverProgress').style.width = `${percent}%`;
     if (received === state.receivedMeta.totalChunks) {
         logPanel('receiver', '已收到全部块，准备保存');
+        updateReceiverStatus('已接收全部块，等待确认');
         setTimeout(() => emitFeedback(), 300);
     }
 }
@@ -473,20 +579,36 @@ function loadPartial(event) {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-        state.partial = JSON.parse(reader.result);
-        if (state.partial && state.partial.fileId) {
+      try {
+        const partial = JSON.parse(reader.result);
+        if (partial && partial.fileId && validMeta(partial.meta) && partial.fileId === partial.meta.fileId &&
+            partial.chunks && typeof partial.chunks === 'object') {
+            state.partial = partial;
             state.receivedMeta = state.partial.meta;
-            state.receivedChunks = state.partial.chunks;
+            const restored = {};
+            Object.entries(state.partial.chunks).forEach(([index, base64]) => {
+                const numericIndex = Number(index);
+                const bytes = base64ToUint8Array(base64);
+                const mockChunk = { fileId: partial.fileId, index: numericIndex, offset: numericIndex * partial.meta.chunkSize, size: bytes.length };
+                if (validChunk(mockChunk, partial.meta, bytes)) restored[numericIndex] = bytes;
+            });
+            state.receivedChunks = restored;
             initGrid(state.partial.meta.totalChunks);
-            Object.keys(state.partial.chunks).forEach(i => setGridCell(Number(i), 'yellow'));
+            Object.keys(restored).forEach(i => setGridCell(Number(i), 'yellow'));
             updateReceiverProgress();
+            updateReceiverStatus('已加载断点文件');
             logPanel('receiver', '已加载断点文件');
-        }
+        } else throw new Error('格式或元数据无效');
+      } catch (error) {
+        state.partial = null;
+        updateReceiverStatus('断点文件无效');
+        alert(`无法加载 partial：${error.message}`);
+      }
     };
     reader.readAsText(file);
 }
 
-function downloadReceived() {
+async function downloadReceived() {
     if (!state.receivedMeta) return alert('尚未接收文件');
     const total = state.receivedMeta.totalChunks;
     if (Object.keys(state.receivedChunks).length !== total) return alert('还有未接收的块');
@@ -495,11 +617,62 @@ function downloadReceived() {
         blobParts.push(state.receivedChunks[i]);
     }
     const blob = new Blob(blobParts);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = state.receivedMeta.filename;
-    a.click();
+    if (blob.size !== state.receivedMeta.size) return alert('重组文件大小不匹配');
+    const hash = await sha256Hex(await blob.arrayBuffer());
+    if (hash !== state.receivedMeta.hash) {
+        updateReceiverStatus('整文件 SHA-256 校验失败');
+        return alert('整文件 SHA-256 校验失败，请重新传输缺失或损坏的块');
+    }
+    downloadBlob(blob, state.receivedMeta.filename);
     logPanel('receiver', '文件下载已触发');
+}
+
+function savePartial() {
+    if (!state.receivedMeta) return alert('没有接收元数据，无法保存 partial');
+    const partial = {
+        fileId: state.receivedMeta.fileId,
+        meta: state.receivedMeta,
+        chunks: {}
+    };
+    Object.entries(state.receivedChunks).forEach(([index, bytes]) => {
+        partial.chunks[index] = arrayBufferToBase64(bytes);
+    });
+    const blob = new Blob([JSON.stringify(partial)], { type: 'application/json' });
+    downloadBlob(blob, `${state.receivedMeta.fileId}.partial`);
+    logPanel('receiver', 'partial 断点文件已保存');
+    updateReceiverStatus('partial 已保存');
+}
+
+function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function indexesToRanges(indexes) {
+    const ranges = [];
+    for (const index of indexes) {
+        const last = ranges[ranges.length - 1];
+        if (last && index === last[1] + 1) last[1] = index;
+        else ranges.push([index, index]);
+    }
+    return ranges;
+}
+
+function rangesToIndexes(ranges, total) {
+    const indexes = [];
+    if (!Array.isArray(ranges)) return indexes;
+    for (const range of ranges) {
+        if (!Array.isArray(range) || range.length !== 2) continue;
+        const start = Number(range[0]);
+        const end = Number(range[1]);
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end >= total) continue;
+        for (let index = start; index <= end; index++) indexes.push(index);
+    }
+    return indexes;
 }
 
 function emitFeedback() {
@@ -512,13 +685,14 @@ function emitFeedback() {
     const feedback = {
         type: 'feedback',
         fileId: state.receivedMeta.fileId,
-        missing,
-        received: Object.keys(state.receivedChunks).map(Number)
+        missingRanges: indexesToRanges(missing)
     };
     if (missing.length === 0) {
         logPanel('receiver', '已确认全部块');
+        updateReceiverStatus('接收完成，准备保存');
     } else {
         logPanel('receiver', `反馈缺失 ${missing.length} 个块`);
+        updateReceiverStatus('发送缺失反馈');
     }
     state.pendingFeedback = feedback;
     sendAudio(JSON.stringify(feedback), () => {
@@ -527,8 +701,10 @@ function emitFeedback() {
 }
 
 function startAudioListener() {
-    if (!navigator.mediaDevices || !state.audioStream) return;
+    if (!navigator.mediaDevices || !state.audioStream || state.audioListening) return;
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    state.audioContext = audioCtx;
+    state.audioListening = true;
     const source = audioCtx.createMediaStreamSource(state.audioStream);
     const analyser = audioCtx.createAnalyser();
     analyser.fftSize = 2048;
@@ -553,17 +729,11 @@ function startAudioListener() {
             lastMillis = now;
             const bit = mag1 > mag0 ? '1' : '0';
             bitBuffer += bit;
-            if (bitBuffer.length >= 12) {
+            if (bitBuffer.length >= 8) {
                 const byteString = bitBuffer.slice(0, 8);
                 const charCode = parseInt(byteString, 2);
                 const char = String.fromCharCode(charCode);
                 bitBuffer = bitBuffer.slice(8);
-                if (char === '\n') {
-                    // no-op
-                }
-                if (bitBuffer.length === 0 && char === '\n') {
-                    // maybe end of packet
-                }
                 audioDecodeBuffer += char;
                 if (audioDecodeBuffer.endsWith('\n')) {
                     processAudioMessage(audioDecodeBuffer.trim());
@@ -571,10 +741,22 @@ function startAudioListener() {
                 }
             }
         }
-        if (state.receiverRunning) requestAnimationFrame(process);
+        if (state.audioListening) requestAnimationFrame(process);
     }
     process();
     state.audioProcessor = analyser;
+}
+
+function stopAudioListener() {
+    state.audioListening = false;
+    if (state.audioProcessor) state.audioProcessor.disconnect();
+    state.audioProcessor = null;
+    if (state.audioContext) state.audioContext.close();
+    state.audioContext = null;
+    if (state.audioStream && state.audioStream !== state.stream) {
+        state.audioStream.getTracks().forEach(track => track.stop());
+        state.audioStream = null;
+    }
 }
 
 function processAudioMessage(text) {
@@ -582,12 +764,24 @@ function processAudioMessage(text) {
         const msg = JSON.parse(text);
         if (msg.type === 'feedback' && state.sending) {
             if (msg.fileId === state.fileId) {
-                logPanel('sender', `收到反馈，缺失 ${msg.missing.length} 个块`);
-                msg.missing.forEach(i => setGridCell(i, 'red'));
-                if (msg.missing.length > 0) {
-                    state.currentIndex = Math.min(...msg.missing);
-                    sendNextChunk();
+                const missing = Array.isArray(msg.missingRanges)
+                    ? rangesToIndexes(msg.missingRanges, state.totalChunks)
+                    : (Array.isArray(msg.missing) ? msg.missing.filter(i => Number.isSafeInteger(i) && i >= 0 && i < state.totalChunks) : []);
+                if (missing.length === 0) {
+                    logPanel('sender', '接收端反馈：无缺失块，全部接收完成');
+                    updateSenderStatus('接收端确认完成');
+                    state.pendingMissing = [];
+                    state.awaitingFeedback = false;
+                    state.sending = false;
+                    return;
                 }
+                state.pendingMissing = missing.slice().sort((a, b) => a - b);
+                state.pendingMissingIndex = 0;
+                state.awaitingFeedback = false;
+                updateSenderStatus(`接收端请求重传 ${missing.length} 块`);
+                logPanel('sender', `收到反馈，缺失 ${missing.length} 个块`);
+                if (state.qrTimer) clearTimeout(state.qrTimer);
+                sendNextChunk();
             }
         }
     } catch (e) {

@@ -23,6 +23,8 @@ Receiver workflow
 4. Start scanning; monitor point-matrix for progress.
 5. When complete, click `Save` to download the assembled file.
 
+The receiver validates every chunk with CRC32 and validates the reconstructed file with SHA-256 before download. Use `Save partial` at any point after the handshake to create a resumable checkpoint.
+
 Developer notes
 - Use `jsQR` for decoding and `qrcode` for generation.
 - For audio, WebAudio-based FSK/Chirp libraries are recommended; `quiet.js` / `libquiet` provide robust modulation.
@@ -39,3 +41,4 @@ python3 -m http.server 8000
 
 Limitations
 - Environmental conditions (light, noise) affect reliability. Large files (>10MB) are slow; consider physical transfer.
+- The built-in FSK modem is an experimental low-rate implementation. Audio packets are serialized to avoid overlapping tones; test with very small files before relying on acoustic bulk transfer.

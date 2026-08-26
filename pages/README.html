@@ -10,6 +10,27 @@
   <h1>qraudioxfer — QR+Audio Hybrid File Transfer</h1>
   <p>This repository contains a browser-based, air-gap file transfer design that combines visual QR sequences and acoustic audio modulation to move files between nearby devices without network services.</p>
   <p>See the <a href="docs/README.html">docs overview</a> for detailed design, protocol, usage, and developer notes.</p>
+  <h2>Quick start</h2>
+  <h3>1. Clone the repository</h3>
+  <pre><code>git clone &lt;your-repo-url&gt;
+cd qraudioxfer</code></pre>
+  <h3>2. Start the local prototype</h3>
+  <p>Run a simple static server from the repository root:</p>
+  <pre><code>python3 -m http.server 8000</code></pre>
+  <p>Then open:</p>
+  <ul>
+    <li>Desktop or laptop: <code>http://localhost:8000/qr_file_transfer.html</code></li>
+    <li>Phone or another device on the same network: <code>http://&lt;your-computer-ip&gt;:8000/qr_file_transfer.html</code></li>
+  </ul>
+  <h3>3. Use the workflow</h3>
+  <ol>
+    <li>Open the prototype page on both devices.</li>
+    <li>On the sender device, choose a file and start the handshake.</li>
+    <li>On the receiver device, allow camera and microphone access, accept the handshake, and begin scanning.</li>
+    <li>Keep the devices close and wait for the transfer to complete.</li>
+    <li>When the transfer finishes, save the reconstructed file on the receiver device.</li>
+  </ol>
+  <p>The current prototype includes CRC32 chunk checks, final SHA-256 verification, compact missing-range feedback, and validated <code>.partial</code> resume files. The WebAudio FSK modem remains experimental.</p>
   <h2>Quick links</h2>
   <ul>
     <li><a href="docs/README.html">Docs Overview</a></li>
@@ -17,6 +38,7 @@
     <li><a href="docs/protocol.html">Protocol</a></li>
     <li><a href="docs/usage.html">Usage</a></li>
     <li><a href="qr_file_transfer.html">QR+Audio 原型工具</a></li>
+    <li><a href="README_zh.html">中文 README</a></li>
   </ul>
   <h2>Notes</h2>
   <ul>

@@ -10,15 +10,16 @@
   <h1>Protocol</h1>
   <h2>Metadata (handshake)</h2>
   <p>Sent at start: <code>fileId</code>, <code>filename</code>, <code>size</code>, <code>hash</code> (SHA-256), <code>chunkSize</code>, <code>totalChunks</code>, <code>version</code>, <code>timestamp</code>.</p>
+  <p><code>fileId</code> is the first 24 hexadecimal characters of the SHA-256 hash. Receivers reject malformed metadata and verify the complete SHA-256 before saving.</p>
   <p>Encoded as JSON and transmitted over QR and short audio burst.</p>
   <pre>{
   "type": "meta",
-  "fileId": "<UUID or hash>",
+  "fileId": "<first 24 SHA-256 hex characters>",
   "filename": "example.bin",
   "size": 1234567,
   "hash": "<sha256>",
   "chunkSize": 256,
-  "totalChunks": 4824,
+  "totalChunks": 4823,
   "version": 1,
   "timestamp": 1610000000000
 }</pre>
@@ -33,7 +34,7 @@
   </ul>
   <p>Payloads are raw bytes; for QR use Base64 encoding.</p>
   <h2>Feedback messages</h2>
-  <p>Receiver → sender: compact list or ranges of missing chunk indexes or ACK confirmation.</p>
+  <p>Receiver → sender: missing indexes are encoded as inclusive <code>missingRanges</code>, for example <code>[[0, 3], [8, 8]]</code>. The earlier <code>missing</code> array remains accepted for compatibility.</p>
   <p>Feedback can be compressed and encoded as a short audio burst.</p>
   <h2>Redundancy</h2>
   <p>Optional use of Fountain/RaptorQ or Reed-Solomon parity blocks to tolerate random loss without explicit retransmission.</p>
@@ -46,6 +47,7 @@
   <h2>Partial checkpoint (<code>.partial</code>)</h2>
   <p>Receiver saves metadata and received chunk bitmap to resume later.</p>
   <p>At handshake, receiver loads <code>.partial</code>, computes missing ranges and emits feedback so sender resumes only missing chunks.</p>
+  <p>A checkpoint is resumed only when its validated <code>fileId</code> and SHA-256 match the new handshake.</p>
   <p><a href="README.html">Back to docs overview</a></p>
 </body>
 </html>
