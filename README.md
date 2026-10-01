@@ -24,7 +24,7 @@ python3 -m http.server 8000
 Then open:
 
 - Desktop or laptop: `http://localhost:8000/qr_file_transfer.html`
-- Phone or another device on the same network: `http://<your-computer-ip>:8000/qr_file_transfer.html`
+- Phone or another device: use the HTTPS GitHub Pages site (or a local HTTPS server). Plain HTTP on a LAN IP does not provide the secure context needed for camera/microphone access.
 
 ### 3. Use the workflow
 
@@ -35,6 +35,13 @@ Then open:
 5. When the transfer finishes, save the reconstructed file on the receiver device.
 
 The current prototype includes CRC32 chunk checks, final SHA-256 verification, compact missing-range feedback, and validated `.partial` resume files. The WebAudio FSK modem remains experimental and is intended for small-file testing.
+
+### Built-in sample files
+
+In the sender panel, choose a file under **或选择内置示例** and click **使用此示例**.
+The samples include a tiny multilingual text, downloaded RFC text, PDF, Hatsune Miku image, animated GIF and WebM video. Sizes are shown before loading; start with the 121-byte text. Samples are checked against their recorded size and SHA-256 before use.
+
+Open `samples/index.html` for previews, downloads and attribution. Assets live in `samples/`; run `python3 scripts/sync-samples.py` after changes to refresh the catalog and the GitHub Pages copy. Video is transferred as a complete file; live streaming is not implemented.
 
 Quick links
 

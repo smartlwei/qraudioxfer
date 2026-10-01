@@ -31,6 +31,20 @@ Key files:
 
 If the repository is configured to publish from the `pages/` folder, these files will be served automatically.
 
+The checked-in Actions workflow uploads `pages/` as the deployment artifact.
+In repository Settings → Pages, select **GitHub Actions** as the source.
+Before publishing prototype or sample edits, run `python3 scripts/sync-samples.py`.
+
+## HTTPS
+
+New sites using the default `github.io` domain are served over HTTPS automatically;
+no manually managed certificate is needed. Check **Settings → Pages → Enforce HTTPS**
+to redirect HTTP requests. Custom domains also support HTTPS after DNS and certificate
+provisioning finish. See [GitHub's HTTPS documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/securing-your-github-pages-site-with-https).
+
+Use HTTPS on phones for camera/microphone permissions. Localhost is suitable for
+desktop development, but a plain HTTP LAN IP is not a secure context.
+
 ## Notes
 
 - Keep `pages/` paths site-relative and avoid absolute root links like `/README.md`.

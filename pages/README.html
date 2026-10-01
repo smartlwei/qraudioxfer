@@ -20,7 +20,7 @@ cd qraudioxfer</code></pre>
   <p>Then open:</p>
   <ul>
     <li>Desktop or laptop: <code>http://localhost:8000/qr_file_transfer.html</code></li>
-    <li>Phone or another device on the same network: <code>http://&lt;your-computer-ip&gt;:8000/qr_file_transfer.html</code></li>
+    <li>Phone or another device: use the HTTPS GitHub Pages site or a local HTTPS server. Plain HTTP on a LAN IP cannot normally access the camera/microphone.</li>
   </ul>
   <h3>3. Use the workflow</h3>
   <ol>
@@ -32,6 +32,8 @@ cd qraudioxfer</code></pre>
   </ol>
   <p>The current prototype includes CRC32 chunk checks, final SHA-256 verification, compact missing-range feedback, and validated <code>.partial</code> resume files. The WebAudio FSK modem remains experimental.</p>
   <h2>Quick links</h2>
+  <p>Built-in samples: select an entry under <strong>或选择内置示例</strong> and click <strong>使用此示例</strong>. Start with the 121-byte multilingual text; PDF, Hatsune Miku image, GIF and WebM samples are also available. Size and SHA-256 are checked before use. <a href="samples/index.html">Preview, download and attribution</a>.</p>
+  <p>Maintain assets in <code>samples/</code> and run <code>python3 scripts/sync-samples.py</code> to refresh the catalog and Pages copy. Video is transferred as a complete file, not a live stream.</p>
   <ul>
     <li><a href="docs/README.html">Docs Overview</a></li>
     <li><a href="docs/architecture.html">Architecture</a></li>

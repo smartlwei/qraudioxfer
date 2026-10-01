@@ -15,6 +15,8 @@
         input[type=file], select, input[type=range], input[type=text] { width:100%; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; }
         button { padding: 10px 16px; border:none; border-radius:10px; background:#0d6efd; color:#fff; cursor:pointer; transition:.15s; }
         button:hover { background:#0b5ed7; }
+        button:disabled { opacity:.55; cursor:not-allowed; }
+        .hint { color:#475569; font-size:.9rem; line-height:1.5; }
         button.secondary { background:#6c757d; }
         .progress { width:100%; height:16px; border-radius:999px; background:#e9ecef; overflow:hidden; margin:12px 0; }
         .bar { height:100%; width:0%; background:#198754; transition:width .2s ease; }
@@ -82,8 +84,20 @@
                 <label>选择要发送的文件</label>
                 <input type="file" id="fileInput" onchange="prepareFile()" />
             </div>
+            <div>
+                <label for="sampleSelect">或选择内置示例</label>
+                <select id="sampleSelect" onchange="updateSampleDetails()">
+                    <option value="">请选择示例文件</option>
+                </select>
+                <p id="sampleDetails" class="hint">建议先用小型文本验证，再尝试图片和视频。</p>
+                <div class="control-row">
+                    <button id="useSampleButton" onclick="prepareSample()" disabled>使用此示例</button>
+                    <a id="sampleDownload" hidden download>下载示例</a>
+                    <a href="samples/index.html" target="_blank" rel="noopener">预览与素材来源</a>
+                </div>
+            </div>
             <div class="control-row">
-                <button onclick="startHandshake()">开始握手</button>
+                <button id="handshakeButton" onclick="startHandshake()" disabled>开始握手</button>
                 <button onclick="stopSender()" class="secondary">停止</button>
                 <button onclick="startFeedbackListener()" class="secondary">启动反馈监听</button>
             </div>
@@ -93,7 +107,7 @@
             </div>
             <div>
                 <label>发送状态</label>
-                <div id="senderStatus">等待操作</div>
+                <div id="senderStatus" role="status" aria-live="polite">等待操作</div>
             </div>
             <div class="progress"><div id="senderProgress" class="bar"></div></div>
             <div>
@@ -149,6 +163,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<script src="samples/catalog.js"></script>
 <script>
 const state = {
     mode: 'sender',
@@ -159,6 +174,7 @@ const state = {
     totalChunks: 0,
     fileId: '',
     fileHash: '',
+    fileLoadId: 0,
     sending: false,
     currentIndex: 0,
     qrTimer: null,
@@ -192,7 +208,9 @@ const controls = {
 
 function logPanel(panel, text) {
     const el = document.getElementById(panel + 'Log');
-    el.innerHTML += `<div>${new Date().toLocaleTimeString()} - ${text}</div>`;
+    const entry = document.createElement('div');
+    entry.textContent = `${new Date().toLocaleTimeString()} - ${text}`;
+    el.appendChild(entry);
     el.scrollTop = el.scrollHeight;
 }
 
@@ -238,21 +256,110 @@ function switchMode(mode) {
 async function prepareFile() {
     const file = document.getElementById('fileInput').files[0];
     if (!file) return;
+    if (state.sending) return alert('请先停止当前传输，再选择文件');
+    document.getElementById('sampleSelect').value = '';
+    updateSampleDetails();
+    const loadId = beginFileLoad(file.name);
+    try {
+        await finishFileLoad(file, loadId);
+    } catch (error) {
+        failFileLoad(error, loadId);
+    }
+}
+
+function formatFileSize(size) {
+    return size < 1024 ? `${size} B` : `${(size / 1024).toFixed(1)} KiB`;
+}
+
+function initSamples() {
+    if (typeof SAMPLE_FILES === 'undefined') {
+        document.getElementById('sampleDetails').textContent = '示例目录加载失败，仍可选择本地文件。';
+        return;
+    }
+    const select = document.getElementById('sampleSelect');
+    for (const sample of SAMPLE_FILES) {
+        const option = document.createElement('option');
+        option.value = sample.file;
+        option.textContent = `${sample.label} · ${formatFileSize(sample.size)}`;
+        select.appendChild(option);
+    }
+}
+
+function selectedSample() {
+    return typeof SAMPLE_FILES === 'undefined' ? null :
+        SAMPLE_FILES.find(sample => sample.file === document.getElementById('sampleSelect').value);
+}
+
+function updateSampleDetails() {
+    const sample = selectedSample();
+    document.getElementById('useSampleButton').disabled = !sample;
+    document.getElementById('sampleDetails').textContent = sample
+        ? `${sample.description} 大小：${formatFileSize(sample.size)}。`
+        : '建议先用小型文本验证，再尝试图片和视频。';
+    const link = document.getElementById('sampleDownload');
+    link.hidden = !sample;
+    if (sample) {
+        link.href = `samples/${sample.file}`;
+        link.download = sample.file;
+    } else link.removeAttribute('href');
+}
+
+function beginFileLoad(name) {
+    const loadId = ++state.fileLoadId;
+    state.file = null;
+    state.fileBuffer = null;
+    state.fileHash = '';
+    state.fileId = '';
+    state.chunks = [];
+    state.totalChunks = 0;
+    document.getElementById('handshakeButton').disabled = true;
+    document.getElementById('senderProgress').style.width = '0%';
+    document.getElementById('senderFileInfo').textContent = `正在加载：${name}`;
+    updateSenderStatus('正在读取文件...');
+    return loadId;
+}
+
+async function finishFileLoad(file, loadId, expectedHash) {
+    const buffer = new Uint8Array(await file.arrayBuffer());
+    if (loadId !== state.fileLoadId) return;
+    updateSenderStatus('正在计算 SHA-256...');
+    const hash = await sha256Hex(buffer);
+    if (loadId !== state.fileLoadId) return;
+    if (expectedHash && hash !== expectedHash) throw new Error('示例文件校验失败，请重新加载');
     state.file = file;
+    state.fileBuffer = buffer;
+    state.fileHash = hash;
+    state.fileId = hash.slice(0, 24);
     document.getElementById('senderFileInfo').textContent = `${file.name} (${file.size} 字节)`;
-    const reader = new FileReader();
-    reader.onload = async () => {
-        state.fileBuffer = new Uint8Array(reader.result);
-        updateSenderStatus('正在计算 SHA-256...');
-        const hash = await sha256Hex(state.fileBuffer);
-        if (state.file !== file) return;
-        state.fileHash = hash;
-        state.fileId = hash.slice(0, 24);
-        updateSenderStatus('文件已就绪');
-        logPanel('sender', `已读取文件：${file.name}，SHA-256 ${hash.slice(0, 12)}…`);
-    };
-    reader.onerror = () => updateSenderStatus('文件读取失败');
-    reader.readAsArrayBuffer(file);
+    document.getElementById('handshakeButton').disabled = false;
+    updateSenderStatus('文件已就绪');
+    logPanel('sender', `已读取文件：${file.name}，SHA-256 ${hash.slice(0, 12)}…`);
+}
+
+function failFileLoad(error, loadId) {
+    if (loadId !== state.fileLoadId) return;
+    document.getElementById('senderFileInfo').textContent = '未选择文件';
+    updateSenderStatus(`文件加载失败：${error.message}`);
+    logPanel('sender', `文件加载失败：${error.message}`);
+}
+
+async function prepareSample() {
+    const sample = selectedSample();
+    if (!sample) return;
+    if (state.sending) return alert('请先停止当前传输，再选择文件');
+    const loadId = beginFileLoad(sample.file);
+    document.getElementById('fileInput').value = '';
+    try {
+        if (location.protocol === 'file:') throw new Error('请通过 localhost 或 HTTPS 打开页面以加载示例');
+        const response = await fetch(`samples/${sample.file}`);
+        if (!response.ok) throw new Error(`无法读取示例（HTTP ${response.status}）`);
+        const blob = await response.blob();
+        if (loadId !== state.fileLoadId) return;
+        if (blob.size !== sample.size) throw new Error('示例文件大小不匹配，请重新加载');
+        await finishFileLoad(new File([blob], sample.file, { type: sample.type }), loadId, sample.sha256);
+    } catch (error) {
+        failFileLoad(error, loadId);
+    }
 }
 
 function chunkFile() {
@@ -825,6 +932,7 @@ function stringToBitSequence(str) {
 }
 
 applyPreset('medium');
+initSamples();
 </script>
 </body>
 </html>

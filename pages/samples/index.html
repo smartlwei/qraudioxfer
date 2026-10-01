@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>传输示例文件 · qraudioxfer</title>
+<style>
+  body { max-width:900px; margin:32px auto; padding:0 20px; font-family:system-ui,sans-serif; line-height:1.6; color:#172033; background:#f4f5f8; }
+  article { padding:20px; margin:16px 0; background:white; border:1px solid #d1d5db; border-radius:12px; }
+  img, video { max-width:100%; max-height:280px; display:block; margin:12px 0; }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+  code { overflow-wrap:anywhere; font-size:.8rem; }
+  a { color:#0756bc; }
+</style>
+<h1>传输示例文件</h1>
+<p><a href="../qr_file_transfer.html">返回传输工具</a></p>
+<p>先试多语言小文本，再试 PDF、图片、动图和视频。素材随项目发布，使用时从本站读取。视频按完整文件传输，当前工具不提供实时推流。</p>
+<div id="samples"></div>
+<script src="catalog.js"></script>
+<script>
+  const container = document.getElementById('samples');
+  function add(parent, tag, text) {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    parent.appendChild(node);
+    return node;
+  }
+  for (const sample of SAMPLE_FILES) {
+    const article = add(container, 'article');
+    add(article, 'h2', sample.label);
+    add(article, 'p', `${sample.description} ${sample.size.toLocaleString()} 字节。`);
+    if (sample.type.startsWith('image/')) {
+      const img = add(article, 'img');
+      img.src = sample.file;
+      img.alt = sample.label;
+      img.loading = 'lazy';
+    } else if (sample.type.startsWith('video/')) {
+      const video = add(article, 'video');
+      video.src = sample.file;
+      video.controls = true;
+      video.preload = 'none';
+    }
+    const download = add(article, 'a', '下载文件');
+    download.href = sample.file;
+    download.download = sample.file;
+    add(article, 'span', ' · ');
+    const open = add(article, 'a', '打开预览');
+    open.href = sample.file;
+    open.target = '_blank';
+    open.rel = 'noopener';
+    add(article, 'p', `作者：${sample.author}。${sample.changes}`);
+    const source = add(article, 'a', '原始来源');
+    source.href = sample.source;
+    add(article, 'span', ' · ');
+    const license = add(article, 'a', sample.license);
+    license.href = sample.licenseUrl;
+    add(article, 'p').appendChild(Object.assign(document.createElement('code'), {textContent:`SHA-256: ${sample.sha256}`}));
+  }
+</script>
+</html>

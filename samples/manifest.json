@@ -1,0 +1,73 @@
+[
+  {
+    "file": "hello-miku.txt",
+    "label": "TXT · 初音未来多语言测试（推荐先试）",
+    "type": "text/plain;charset=utf-8",
+    "description": "中英日文、数字和 emoji，验证 UTF-8 字节传输。",
+    "author": "qraudioxfer contributors",
+    "source": "README.md",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "本项目原创测试文本，非歌词或网络摘录。"
+  },
+  {
+    "file": "rfc1149.txt",
+    "label": "TXT · RFC 1149 信鸽传输协议",
+    "type": "text/plain;charset=us-ascii",
+    "description": "从 RFC Editor 下载的趣味协议文本。",
+    "author": "D. Waitzman / RFC Editor",
+    "source": "https://www.rfc-editor.org/rfc/rfc1149.html",
+    "downloadUrl": "https://www.rfc-editor.org/rfc/rfc1149.txt",
+    "license": "文档声明允许无限制分发",
+    "licenseUrl": "https://www.rfc-editor.org/rfc/rfc1149.html",
+    "changes": "下载原件，仅重命名。"
+  },
+  {
+    "file": "test-document.pdf",
+    "label": "PDF · 单页测试文档",
+    "type": "application/pdf",
+    "description": "W3C 的单页 Dummy PDF，验证二进制文档。",
+    "author": "W3C",
+    "source": "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
+    "downloadUrl": "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf",
+    "license": "W3C Document License · Copyright © 2007 World Wide Web Consortium",
+    "licenseUrl": "https://www.w3.org/copyright/document-license-2023/",
+    "changes": "下载原件，仅重命名。"
+  },
+  {
+    "file": "hatsune-miku.svg",
+    "label": "图片 · 初音未来（SVG）",
+    "type": "image/svg+xml",
+    "description": "shadok 的初音未来插画，来自 Wikimedia Commons。",
+    "author": "shadok",
+    "source": "https://commons.wikimedia.org/wiki/File:Hatsune_Miku.svg",
+    "downloadUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f0/Hatsune_Miku.svg",
+    "license": "CC BY 3.0（按来源页面标注）",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+    "changes": "下载原件，仅重命名。"
+  },
+  {
+    "file": "loading.gif",
+    "label": "GIF · 循环加载动画",
+    "type": "image/gif",
+    "description": "32 × 32 像素、12 帧循环动图。",
+    "author": "Ajaxload",
+    "source": "https://commons.wikimedia.org/wiki/File:Ajax-loader.gif",
+    "downloadUrl": "https://upload.wikimedia.org/wikipedia/commons/d/de/Ajax-loader.gif",
+    "license": "Public domain",
+    "licenseUrl": "https://commons.wikimedia.org/wiki/File:Ajax-loader.gif#Licensing",
+    "changes": "下载原件，仅重命名。"
+  },
+  {
+    "file": "flower.webm",
+    "label": "视频 · 花朵短片（WebM）",
+    "type": "video/webm",
+    "description": "MDN 的短视频样本，文件较大，适合后续完整性验证。",
+    "author": "MDN interactive-examples contributors",
+    "source": "https://github.com/mdn/interactive-examples/tree/main/live-examples/media/cc0-videos",
+    "downloadUrl": "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.webm",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "下载原件，未修改。作为完整视频文件传输，不是实时推流。"
+  }
+]
