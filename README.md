@@ -8,7 +8,7 @@ The app works without a network once both pages have loaded. No file upload, mic
 
 ## Development
 
-Serve with `python3 -m http.server 8000 --directory pages` and open http://localhost:8000/. Use HTTPS for remote devices. Run `node tests/transfer.mjs && node tests/dashboard.mjs` with Node 24. Pushes to main deploy pages/ through GitHub Actions.
+Serve with `python3 -m http.server 8000 --directory pages` and open http://localhost:8000/. Use HTTPS for remote devices. Run `node tests/transfer.mjs && node tests/dashboard.mjs && node tests/preview.mjs` with Node 24. Pushes to main deploy pages/ through GitHub Actions.
 
 - pages/index.html and style.css provide the UI. app.js controls camera, playback and downloads.
 - pages/transfer.js encodes Q3 frames as pipe-separated version:blockSize:sessionId, Base64 SHA-256, byte length, Base64 UTF-8 filename, zero-based playback sequence (modulo frame count gives the file index) and Base64 payload. Each frame carries 120, 240 (default), 360 or 480 bytes at most. Empty files use one frame. The receiver collects unique frames for one file in memory and verifies the complete payload.

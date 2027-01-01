@@ -15,9 +15,10 @@ export async function prepare(file, block = 240) {
   const bytes = new Uint8Array(await file.arrayBuffer())
   const name = encode(new TextEncoder().encode(file.name))
   if (name.length > 344) throw Error('请缩短文件名后重试。')
-  const header = ['Q3:'+block+':'+id, await digest(bytes), bytes.length, name].join('|')
+  const hash = await digest(bytes)
+  const header = ['Q3:'+block+':'+id, hash, bytes.length, name].join('|')
   const count = Math.max(1, Math.ceil(bytes.length / block))
-  return {count, frame(sequence) {
+  return {count, hash, frame(sequence) {
     const i = sequence % count
     return [header, sequence, encode(bytes.subarray(i * block, (i + 1) * block))].join('|')
   }}

@@ -1,4 +1,5 @@
-import {Receiver, prepare, draw} from './transfer.js?v=3'
+import {identify, resetPreview} from './preview.js'
+import {Receiver, prepare, draw} from './transfer.js?v=4'
 import {sample} from './samples.js'
 import {Metrics} from './metrics.js'
 
@@ -14,6 +15,7 @@ function stopCamera() {
   $('video').hidden = true
 }
 function reset() {
+  resetPreview()
   session++
   clearInterval(ticker)
   $('stats').hidden = true
@@ -104,6 +106,11 @@ async function send(file) {
       if (paused) clearTimeout(timer)
       else show()
     }
+    identify(file,file.name,data.hash,() => {
+      if (paused || data.count===1) return
+      $('pause').onclick()
+      return () => { if (session===token && paused) $('pause').onclick() }
+    })
   } catch (error) {
     if (token !== session) return
     $('picker').hidden = false
@@ -202,6 +209,7 @@ $('receive').onclick = $('retry').onclick = async () => {
             status('正在校验…')
             const blob = await receiver.assemble()
             if (token !== session) return
+            identify(blob,receiver.name,receiver.hash)
             url = URL.createObjectURL(blob)
             $('save').href = url
             $('save').download = receiver.name

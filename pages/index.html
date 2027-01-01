@@ -2,12 +2,12 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; media-src 'self' blob:; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; media-src 'self' blob:; img-src 'self' blob:; frame-src blob:; object-src 'none'; base-uri 'none'">
 <title>光渡 · QR Audio Xfer</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 <script defer src="vendor/qrcode.js"></script>
 <script defer src="vendor/jsQR.js"></script>
-<script type="module" src="app.js?v=3"></script>
+<script type="module" src="app.js?v=4"></script>
 <header><a href="./"><svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#4742ec"/><path d="M7 12h18l-5-5M27 22H9l5 5" stroke="white" fill="none" stroke-width="3"/></svg>光渡 <small>QR AUDIO XFER</small></a><button id="guide">使用说明 ？</button></header>
 <main>
 <section id="home">
@@ -58,6 +58,12 @@
 <p id="estimate"></p>
 <button class="primary" id="startTest">开始测试</button>
 </section></div>
+<section hidden id="identity">
+<div class="identityLine"><div>文件核对码 <small id="exact"></small><b id="shortHash"></b></div>
+<button id="preview">预览文件</button></div>
+<details id="hashDetails"><summary>查看完整 SHA-256</summary>
+<code id="fullHash"></code><button id="copyHash">复制 SHA-256</button></details>
+</section>
 <canvas hidden id="code"></canvas>
 <video hidden autoplay muted playsinline id="video"></video>
 <p id="info"></p>
@@ -79,6 +85,11 @@
 <dialog><form method="dialog"><button>关闭 ×</button></form><h2>如何传文件？</h2>
 <p>两台设备加载完页面后即可断网。发送端选好文件后会自动循环播放二维码，接收端允许摄像头访问后对准整个码。</p>
 <p>漏扫的帧会在下一轮补齐。识别困难时请放慢播放、提高屏幕亮度或调整距离，避免反光。</p>
-<p>接收端校验通过后点击保存，再手动结束发送。传输未加密，请避免旁人拍摄，只打开可信文件。</p>
+<p>接收端校验通过后点击保存，再手动结束发送。传输未加密，请避免旁人拍摄，只打开可信文件。</p><p>两端的核对码是文件 SHA-256 的前 12 位。点开完整摘要即可复制。发送中预览会暂时停止播放，关闭后恢复。</p>
 <p>每帧默认 240 字节，适合小文件。标准速度下 100 KiB 一轮约需 2 分半钟。刷新会清空进度。</p></dialog>
+<dialog id="viewer">
+<div class="viewHead"><div><b id="viewName"></b><code id="viewHash"></code></div>
+<form method="dialog"><button>关闭 ×</button></form></div>
+<div id="contents"></div>
+</dialog>
 </html>

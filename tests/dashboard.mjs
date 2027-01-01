@@ -5,6 +5,7 @@ import {prepare} from '../pages/transfer.js'
 import {sample} from '../pages/samples.js'
 import qrcode from '../pages/vendor/qrcode.js'
 const element = () => ({
+  showModal(){this.open=true}, close(){this.open=false;this.onclose?.()},
   children: [], append(item) {this.children.push(...(item.fragment ? item.children : [item]))},
   replaceChildren(){this.children=[]}, setAttribute(){},removeAttribute(){},
   getContext(){return {drawImage(){},fillRect(){},getImageData(){return {}}}}
@@ -28,9 +29,24 @@ assert.equal(ui.samples.children.length,9)
 ui.samples.children[0].onclick()
 await ui.startTest.onclick()
 assert.match(ui.info.textContent,/1 \/ 5/)
+const short = ui.shortHash.textContent
+assert.ok(short)
+await ui.preview.onclick()
+assert.equal(ui.pause.textContent,'继续')
+assert.equal(ui.contents.children[0].textContent.length,1024)
+ui.viewer.close()
+assert.equal(ui.pause.textContent,'暂停')
+ui.pause.onclick()
+await ui.preview.onclick()
+ui.viewer.close()
+assert.equal(ui.pause.textContent,'继续')
 ui.finish.onclick()
 await ui.receive.onclick()
 for (let i=0; i<50 && ui.save.hidden;i++) await new Promise(resolve=>setTimeout(resolve,30))
+assert.equal(ui.shortHash.textContent,short)
+await ui.preview.onclick()
+assert.equal(ui.contents.children[0].textContent.length,1024)
+ui.viewer.close()
 assert.equal(ui.save.download,'test-1KiB.txt')
 assert.equal(ui.first.textContent,'80.0%')
 assert.equal(ui.duplicates.textContent,1)
