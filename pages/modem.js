@@ -17,7 +17,22 @@ function crc(bytes) {
   return (~value)>>>0
 }
 
+// A feedback packet is distinguished by its fixed length below the A1 minimum.
+const ACK_SIZE=34
+function packAck(ack) {
+  const bytes=new Uint8Array(ACK_SIZE), view=new DataView(bytes.buffer)
+  view.setUint32(0,ack.id)
+  view.setUint32(4,ack.peer)
+  view.setUint32(8,ack.report)
+  view.setUint32(12,ack.base)
+  bytes.set(ack.mask,16)
+  bytes[28]=ack.capacity
+  bytes[29]=ack.done?1:0
+  view.setUint32(30,crc(bytes.subarray(0,30)))
+  return bytes
+}
 function packet(frame) {
+  if (typeof frame!=='string') return packAck(frame)
   const [version,hash,length,name,index,data] = frame.split('|')
   if (!version.startsWith('Q3:120:')) throw Error('声音通道需要 120 B 分块')
   const filename = from64(name), body = from64(data)
@@ -37,6 +52,11 @@ function packet(frame) {
 
 function unpack(bytes) {
   const view = new DataView(bytes.buffer)
+  if (bytes.length===ACK_SIZE) {
+    if (bytes[29]>1 || view.getUint32(30)!==crc(bytes.subarray(0,30))) return null
+    return {id:view.getUint32(0),peer:view.getUint32(4),report:view.getUint32(8),
+      base:view.getUint32(12),mask:bytes.slice(16,28),capacity:bytes[28],done:!!bytes[29]}
+  }
   const end = 48+view.getUint16(44)
   if (end>bytes.length-4 || view.getUint16(46)!==bytes.length ||
       view.getUint32(bytes.length-4)!==crc(bytes.subarray(0,-4))) return null
@@ -126,7 +146,7 @@ export class Demodulator {
     if (n.length===8) {
       const word = i => (n[i]<<12)|(n[i+1]<<8)|(n[i+2]<<4)|n[i+3]
       this.length = word(0)
-      if ((this.length^word(4))!==65535 || this.length<MIN || this.length>MAX) return this.reject()
+      if ((this.length^word(4))!==65535 || (this.length<MIN && this.length!==ACK_SIZE) || this.length>MAX) return this.reject()
     }
     if (this.length && n.length===8+2*this.length) {
       const bytes = new Uint8Array(this.length)

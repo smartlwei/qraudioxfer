@@ -157,3 +157,43 @@ assert.equal(ui.save.download,'mixed.bin')
 assert.match(ui.info.textContent,/扫码 1 . 声音 1/)
 ui.back.onclick()
 console.log('Mixed QR and acoustic receiver OK')
+
+// Exercise each endpoint with the same real Q4 frame and acoustic receipt.
+import {Demodulator} from '../pages/modem.js'
+import {Feedback} from '../pages/window.js'
+import {Receiver} from '../pages/transfer.js'
+let wire
+window.qrcode=(...args)=>{
+  const qr=qrcode(...args)
+  const add=qr.addData
+  qr.addData=text=>{wire=text;add(text)}
+  return qr
+}
+ui.cooperative.onclick()
+ui.send.onclick()
+await ui.demo.onclick()
+await ui.broadcast.onclick()
+assert.ok(request.audio && !request.video)
+assert.match(wire,/^Q4:/)
+const endpoint=new Feedback(), received=new Receiver()
+endpoint.ingest(wire,received,()=>{})
+await received.assemble()
+const receipt=endpoint.snapshot(received,true)
+const reply=modulate(receipt,48000)
+for(let i=0;i<reply.length;i+=128) processor.process([[reply.subarray(i,i+128)]])
+assert.match(ui.status.textContent,/传输完成/)
+assert.equal(ui.code.hidden,true)
+ui.finish.onclick()
+window.jsQR=()=>({data:wire})
+signal=null
+await ui.receive.onclick()
+assert.ok(request.video && !request.audio)
+for(let i=0;i<30 && !signal;i++) await new Promise(resolve=>setTimeout(resolve,10))
+assert.equal(ui.save.download,'hello.txt')
+assert.equal(ui.save.hidden,false)
+let result
+new Demodulator(48000,ack=>result=ack).push(signal)
+assert.equal(result.id,receipt.id)
+assert.equal(result.done,true)
+ui.back.onclick()
+console.log('Cooperative sender and receiver UI with verified acoustic receipt OK')

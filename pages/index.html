@@ -4,10 +4,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; connect-src 'none'; media-src 'self' blob:; img-src 'self' blob:; frame-src blob:; object-src 'none'; base-uri 'none'">
 <title>光渡 · QR Audio Xfer</title>
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 <script defer src="vendor/qrcode.js"></script>
 <script defer src="vendor/jsQR.js"></script>
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 <header><a href="./"><svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#4742ec"/><path d="M7 12h18l-5-5M27 22H9l5 5" stroke="white" fill="none" stroke-width="3"/></svg>光渡 <small>QR AUDIO XFER</small></a><button id="guide">使用说明 ？</button></header>
 <main>
 <section id="home">
@@ -16,6 +16,7 @@
 <div id="channels" role="group" aria-label="传输通道">
 <button id="optical" aria-pressed="true">二维码</button>
 <button id="acoustic" aria-pressed="false">声音</button>
+<button id="cooperative" aria-pressed="false">协同</button>
 <button id="dual" aria-pressed="false">双通道</button>
 </div>
 <p id="channelHint">两台设备选择相同通道</p>
@@ -54,6 +55,7 @@
 <h2 id="title"></h2>
 <p id="status" role="status"></p>
 <div id="picker">
+<p hidden id="capacityHint">每帧容量为上限，按 120 B 的整数倍自动调整。建议先选 960 B。</p>
 <div class="settings" id="settings">
 <label id="capacity">每帧容量<select id="block"><option>120</option><option selected>240</option><option>360</option><option>480</option><option>720</option><option>960</option><option>1200</option><option>1400</option><option>1800</option></select> B</label>
 <label>播放间隔<select id="interval"><option value="650">慢速 · 650 ms</option><option selected value="350">标准 · 350 ms</option><option value="200">快速 · 200 ms</option><option value="125">极速 · 125 ms</option></select></label>
@@ -77,6 +79,7 @@
 <div id="soundPanel" hidden>
 <b id="soundTitle"></b>
 <p id="soundNote"></p>
+<button hidden id="resend">重发回执</button>
 <meter hidden id="level" min="0" max="1" value="0" aria-label="麦克风电平"></meter>
 <button hidden class="primary" id="broadcast">开始播放声音</button>
 </div>
@@ -100,6 +103,7 @@
 </section>
 </main>
 <dialog><form method="dialog"><button>关闭 ×</button></form><h2>如何传文件？</h2>
+<p>协同模式适合一对一传输。接收端开启外放并扫码，发送端开启麦克风接收进度。每个窗口最多 96 块，每块 120 B。回执中断时会降低容量并重复当前窗口。接收端校验通过后回传三次完成通知，若发送端仍未停止可手动重发。</p>
 <p>两端选择相同通道。声音模式使用扬声器和麦克风，请先开启接收，再低音量外放。声音可能被周围设备录到，传输未加密。双通道同时扫码和听音，两路都能传完整文件，按块去重。</p>
 <p>二维码模式下，两台设备加载完页面后即可断网。发送端选好文件后会自动循环播放二维码，接收端允许摄像头访问后对准整个码。</p>
 <p>漏扫的帧会在下一轮补齐。识别困难时请放慢播放、提高屏幕亮度或调整距离，避免反光。</p>

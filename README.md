@@ -27,3 +27,7 @@ Send → Test center includes seven fixtures from 1 KiB to 100 MiB. The selected
 Choose Sound on both devices, start the microphone receiver and play the 49-byte demo through a nearby speaker at low volume. Dual mode also scans QR codes and merges verified frames by file and index. Both modes use 120-byte blocks. Each channel independently repeats the file until stopped. No return channel is used.
 
 The A1 modem uses 16 tones from 1 to 4 kHz at 15 ms per symbol. A 16-symbol preamble precedes the packet length and its complement, then the binary Q3 fields and CRC32. The AudioWorklet forwards mono PCM for sample-clock synchronization and Goertzel detection. Invalid packets are discarded. The same full-file SHA-256 check gates preview and saving for all modes.
+
+## Cooperative mode (experimental)
+
+Choose 协同 on both devices. The sender displays Q4 QR frames and listens for audible feedback. The receiver scans and plays receipts through its speaker. Use a single receiver per session. Each QR contains 1–15 contiguous 120-byte blocks. A 96-block sliding window advances only on acknowledgments. Each 34-byte feedback packet carries session and receiver IDs, report sequence, cumulative position, a 96-bit selective bitmap, requested capacity, completion flag and CRC32. The sender ignores stale reports and locks to the first responding peer. This is not authentication. Completion requires a receiver report after file verification. Run `node tests/window.mjs` and `node tests/dashboard.mjs` to simulate losses and exercise both endpoints.

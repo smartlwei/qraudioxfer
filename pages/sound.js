@@ -1,5 +1,5 @@
 import {captureModule} from './capture.js'
-import {modulate,Demodulator} from './modem.js'
+import {modulate,Demodulator} from './modem.js?v=8'
 
 export class Sound {
   constructor() {

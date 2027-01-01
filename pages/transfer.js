@@ -18,7 +18,11 @@ export async function prepare(file, block = 240) {
   const hash = await digest(bytes)
   const header = ['Q3:'+block+':'+id, hash, bytes.length, name].join('|')
   const count = Math.max(1, Math.ceil(bytes.length / block))
-  return {count, hash, frame(sequence) {
+  return {count, hash, id, group(start,stop,serial) {
+    if (block!==120 || start<0 || stop>count || stop<=start || stop-start>15) throw Error('分组越界')
+    return ['Q4:'+id,hash,bytes.length,name,start,serial,
+      encode(bytes.subarray(start*block,stop*block))].join('|')
+  }, frame(sequence) {
     const i = sequence % count
     return [header, sequence, encode(bytes.subarray(i * block, (i + 1) * block))].join('|')
   }}

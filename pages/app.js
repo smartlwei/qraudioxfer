@@ -1,8 +1,9 @@
-import {Sound} from './sound.js'
-import {audioSeconds,AUDIO_BLOCK} from './modem.js'
+import {cooperativeSender,cooperativeReceiver} from './cooperate.js?v=8'
+import {Sound} from './sound.js?v=8'
+import {audioSeconds,AUDIO_BLOCK} from './modem.js?v=8'
 import {collection, unpack} from './court.js?v=6'
 import {identify, resetPreview} from './preview.js?v=6'
-import {Receiver, prepare, draw, LIMIT} from './transfer.js?v=6'
+import {Receiver, prepare, draw, LIMIT} from './transfer.js?v=8'
 import {sample} from './samples.js'
 import {Metrics} from './metrics.js'
 
@@ -13,24 +14,44 @@ const size = n => n >= 1048576 ? (n/1048576).toFixed(1)+' MiB' : n < 1024 ? n+' 
 let ticker
 let session = 0, timer, stream, url, paused
 let mode = 'optical', sound
-const audio = () => mode!=='optical'
+let coordination, opticalBlock, feedbackBlock='960'
+const cooperative = () => mode==='cooperative'
+const audio = () => mode==='acoustic' || mode==='dual'
 const visual = () => mode!=='acoustic'
-const labels = {optical:'二维码',acoustic:'声音',dual:'双通道'}
+const labels = {optical:'二维码',acoustic:'声音',dual:'双通道',cooperative:'协同'}
 for (const id of Object.keys(labels)) $(id).onclick = () => {
+  if (id==='cooperative' && !cooperative()) {
+    opticalBlock=$('block').value
+    $('block').value=feedbackBlock
+  } else if (id!=='cooperative' && cooperative()) {
+    feedbackBlock=$('block').value
+    $('block').value=opticalBlock
+  }
   mode = id
   for (const key of Object.keys(labels)) $(key).setAttribute('aria-pressed',key===mode)
   $('sendHint').textContent = !audio()?'选择文件，展示动态二维码':visual()?'展示二维码并播放声音':'选择文件，用扬声器播放'
   $('receiveHint').textContent = !audio()?'打开摄像头，扫描另一台设备':visual()?'同时使用摄像头和麦克风':'打开麦克风，接收声音'
   $('channelHint').textContent = audio()?'两端选择相同通道 · 实验功能，建议先试 49 B 文本':'两台设备选择相同通道'
+  if (cooperative()) {
+    $('sendHint').textContent='展示二维码，用麦克风接收回执'
+    $('receiveHint').textContent='扫描二维码，用扬声器回传进度'
+    $('channelHint').textContent='一对一 · 接收端会间歇发声，请低音量外放'
+  }
+  $('capacityHint').hidden=!cooperative()
   $('settings').hidden = !visual()
   $('capacity').hidden = audio()
   estimate()
 }
-function stopMedia() {
+function stopMedia(keepFeedback=false) {
+  if (!keepFeedback) {
+    coordination?.close()
+    coordination=null
+  }
   sound?.close()
   sound = null
-  $('soundPanel').hidden = true
+  $('soundPanel').hidden = !keepFeedback
   $('broadcast').onclick = null
+  $('broadcast').textContent = '开始播放声音'
   $('level').value = 0
   stream?.getTracks().forEach(track => track.stop())
   stream = null
@@ -68,6 +89,7 @@ window.addEventListener('pagehide',reset)
 $('send').onclick = () => {
   openRole('发送文件')
   $('picker').hidden = false
+  if (cooperative()) return status('请先让接收端开启协同模式。选好文件后开启麦克风。')
   status(audio()?'声音每帧 120 B，适合小文件。选好后点击播放。':'选择后自动展示二维码，或将文件拖到这里。上限 100 MiB。')
 }
 $('choose').onclick = () => $('file').click()
@@ -112,6 +134,7 @@ for (const item of collection) {
 let selected = '20'
 const blockSize = () => audio()?AUDIO_BLOCK:Number($('block').value)
 function prediction(file) {
+  if (cooperative()) return Math.max(1,Math.ceil(file.size/120))+' 块 · 自适应容量上限 '+Math.floor(blockSize()/120)*120+' B/码'
   const frames = Math.max(1,Math.ceil(file.size/blockSize()))
   const qr = visual()?'二维码 '+timeLabel(frames*Number($('interval').value)/1000):''
   const wave = audio()?'声音 '+timeLabel(audioSeconds(file.size,file.name)):''
@@ -146,13 +169,18 @@ async function send(file) {
   $('picker').hidden = true
   status('正在准备文件…')
   try {
-    const data = await prepare(file, blockSize())
+    const data = await prepare(file, cooperative()?120:blockSize())
     if (token !== session) return
     let sequence = 0, acousticSequence = 0, started = false
     $('speed').value = $('interval').value
     paused = false
     $('pause').textContent = '暂停'
     $('title').textContent = file.name+' · '+size(file.size)
+    if (cooperative()) {
+      const controller=coordination=cooperativeSender(data,blockSize())
+      identify(file,file.name,data.hash,()=>controller.preview())
+      return
+    }
     function position(seq) {
       return '第 '+(Math.floor(seq/data.count)+1)+' 轮 · 第 '+(seq%data.count+1)+' / '+data.count+' 帧'
     }
@@ -281,7 +309,7 @@ $('receive').onclick = $('retry').onclick = async () => {
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d',{willReadFrequently:true})
   let finished = false, errors = 0, heard = 0, scanned = 0
-  for (const key of ['firstBox','lossBox','repeatBox']) $(key).hidden = mode==='dual'
+  for (const key of ['firstBox','lossBox','repeatBox']) $(key).hidden = mode==='dual' || cooperative()
   $('retry').textContent = '重新接收'
   function fail(message) {
     if (session !== token) return
@@ -295,27 +323,29 @@ $('receive').onclick = $('retry').onclick = async () => {
   async function accept(text,source) {
     if (token!==session || finished) return
     try {
-      const fresh = receiver.accept(text)
+      if (typeof text!=='string') return
+      const fresh = cooperative()?coordination.ingest(text):receiver.accept(text)
       if (mode==='dual' && receiver.event) receiver.event.sequence = null
-      update()
+      if (!cooperative()) update()
       if (fresh) source==='audio'?heard++:scanned++
       if (audio()) $('soundNote').textContent = '声音新增 '+heard+' 帧 · 坏帧 '+errors+(visual()?' · 扫码新增 '+scanned+' 帧':'')
       if (!fresh) return
       const done = receiver.received
       const counts = mode==='dual'?' · 扫码 '+scanned+' / 声音 '+heard:''
-      $('info').textContent = receiver.name+' · '+size(receiver.size)+' · '+done+' / '+receiver.count+' 帧 · '+percent(done/receiver.count)+' · '+receiver.block+' B/帧'+counts
+      $('info').textContent = receiver.name+' · '+size(receiver.size)+' · '+done+' / '+receiver.count+(cooperative()?' 块 · ':' 帧 · ')+percent(done/receiver.count)+(cooperative()?'':' · '+receiver.block+' B/帧')+counts
       const bar = $('progress')
       bar.hidden = false
       bar.max = receiver.count
       bar.value = done
-      status('正在接收，漏帧会在下一轮补齐。')
+      status(cooperative()?'正在接收，缺块将通过声音反馈。':'正在接收，漏帧会在下一轮补齐。')
       if (done!==receiver.count) return
       finished = true
       clearTimeout(timer)
-      stopMedia()
+      stopMedia(cooperative())
       status('正在校验…')
       const blob = await receiver.assemble()
       if (token !== session) return
+      if (cooperative()) coordination.verified()
       identify(blob,receiver.name,receiver.hash)
       url = URL.createObjectURL(blob)
       $('save').href = url
@@ -327,6 +357,7 @@ $('receive').onclick = $('retry').onclick = async () => {
   const devices = mode==='dual'?'摄像头和麦克风':audio()?'麦克风':'摄像头'
   status('请允许使用'+devices+'。')
   try {
+    if (cooperative()) coordination=cooperativeReceiver(receiver,update)
     const active = audio() ? new Sound() : null
     sound = active
     active?.ctx.resume().catch(()=>{})

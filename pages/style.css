@@ -124,3 +124,6 @@ body:has(#identity:not([hidden])) header{padding-block:10px}
 #soundPanel p{margin:4px 0;font-size:14px;color:inherit}
 #soundPanel meter{width:90%;height:18px}
 #broadcast{margin-top:8px}
+#channels{max-width:100%;flex-wrap:wrap;justify-content:center}
+#channels button{padding-inline:clamp(9px,3vw,24px)}
+#capacityHint{font-size:14px;margin:0 auto 10px}
