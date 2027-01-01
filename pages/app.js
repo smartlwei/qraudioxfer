@@ -1,8 +1,11 @@
-import {Receiver, prepare, draw} from './transfer.js'
+import {Receiver, prepare, draw} from './transfer.js?v=3'
+import {sample} from './samples.js'
+import {Metrics} from './metrics.js'
 
 const $ = id => document.getElementById(id)
 const status = text => $('status').textContent = text
 const size = n => n < 1024 ? n+' B' : (n/1024).toFixed(1)+' KiB'
+let ticker
 let session = 0, timer, stream, url, paused
 function stopCamera() {
   stream?.getTracks().forEach(track => track.stop())
@@ -12,6 +15,9 @@ function stopCamera() {
 }
 function reset() {
   session++
+  clearInterval(ticker)
+  $('stats').hidden = true
+  $('grid').replaceChildren()
   clearTimeout(timer)
   stopCamera()
   if (url) URL.revokeObjectURL(url)
@@ -38,6 +44,28 @@ $('send').onclick = () => {
 $('choose').onclick = () => $('file').click()
 $('file').onchange = () => send($('file').files[0])
 $('demo').onclick = () => send(new File(['你好，光渡！\nHello from QR Audio Xfer. 🌊'], 'hello.txt'))
+let selected = '20'
+const blockSize = () => Number($('block').value)
+function estimate() {
+  const frames = Math.ceil(sample(selected).size/blockSize())
+  const seconds = Math.ceil(frames * Number($('interval').value)/1000)
+  $('estimate').textContent = frames+' 帧 · 每轮约 '+seconds+' 秒（不含绘制耗时）'
+}
+for (const key of ['1','5','10','20','50','100','500','loading.gif','test-document.pdf']) {
+  const button = document.createElement('button')
+  button.textContent = Number(key) ? key+' KiB' : key.split('.').pop().toUpperCase()+' · '+size(sample(key).size)
+  button.setAttribute('aria-pressed', key === selected)
+  button.onclick = () => {
+    selected = key
+    for (const item of $('samples').children) item.setAttribute('aria-pressed', item === button)
+    estimate()
+  }
+  $('samples').append(button)
+}
+$('interval').onchange = $('block').onchange = estimate
+$('startTest').onclick = () => send(sample(selected))
+estimate()
+
 $('picker').ondragover = e => e.preventDefault()
 $('picker').ondrop = e => {
   e.preventDefault()
@@ -49,19 +77,21 @@ async function send(file) {
   $('picker').hidden = true
   status('正在准备文件…')
   try {
-    const data = await prepare(file)
+    const data = await prepare(file, blockSize())
     if (token !== session) return
-    let index = 0, round = 1
+    let sequence = 0
+    $('speed').value = $('interval').value
     paused = false
     $('pause').textContent = '暂停'
     $('title').textContent = file.name+' · '+size(file.size)
     status('请用接收端扫码，确认保存后再结束发送。')
     function show() {
-      draw($('code'), data.frame(index), window.qrcode)
+      const index = sequence % data.count
+      const round = Math.floor(sequence / data.count)+1
+      draw($('code'), data.frame(sequence), window.qrcode)
       $('info').textContent = '第 '+round+' 轮 · 第 '+(index+1)+' / '+data.count+' 帧'
       if (data.count > 1) timer = setTimeout(() => {
-        index = (index+1) % data.count
-        if (!index) round++
+        sequence++
         show()
       }, Number($('speed').value))
     }
@@ -81,14 +111,52 @@ async function send(file) {
   }
 }
 
+const percent = value => value === null ? '—' : (100*value).toFixed(1)+'%'
+function dashboard(receiver) {
+  const metrics = new Metrics()
+  const grid = $('grid')
+  function render() {
+    const m = metrics.read(performance.now(), receiver.size)
+    $('rate').textContent = size(Math.round(m.rate))+'/s'
+    $('elapsed').textContent = m.seconds.toFixed(1)+' 秒'
+    $('eta').textContent = m.eta === null ? '—' : Math.ceil(m.eta)+' 秒'
+    $('first').textContent = m.first === null && metrics.span ? '采集中' : percent(m.first)
+    $('loss').textContent = percent(m.loss)
+    $('duplicates').textContent = metrics.span ? metrics.duplicates : '—'
+  }
+  return () => {
+    const {count, event} = receiver
+    if (!event) return
+    if (!grid.children.length) {
+      const cells = document.createDocumentFragment()
+      for (let i=0;i<count;i++) cells.append(document.createElement('i'))
+      grid.append(cells)
+      $('stats').hidden = false
+      ticker = setInterval(render, 300)
+    }
+    if (event.sequence !== null && metrics.span) {
+      const previous = metrics.origin + metrics.span - 1
+      for (let j=previous+1;j<Math.min(event.sequence,previous+count+1);j++) {
+        if (!receiver.parts.has(j%count)) grid.children[j%count].className = 'missed'
+      }
+    }
+    metrics.record(event, count, performance.now())
+    grid.children[event.i].className = 'ok'
+    if (receiver.parts.size === count) clearInterval(ticker)
+    render()
+  }
+}
+
 $('receive').onclick = $('retry').onclick = async () => {
   openRole('接收文件')
   const token = session
   const video = $('video'), receiver = new Receiver()
+  const update = dashboard(receiver)
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d',{willReadFrequently:true})
   function fail(message) {
     if (session !== token) return
+    clearInterval(ticker)
     stopCamera()
     status(message)
     $('retry').hidden = false
@@ -119,9 +187,11 @@ $('receive').onclick = $('retry').onclick = async () => {
         if (canvas.width !== n || canvas.height !== n) canvas.width = canvas.height = n
         ctx.drawImage(video,(video.videoWidth-side)/2,(video.videoHeight-side)/2,side,side,0,0,n,n)
         const qr = window.jsQR(ctx.getImageData(0,0,n,n).data,n,n,{inversionAttempts:'dontInvert'})
-        if (qr && receiver.accept(qr.data)) {
+        const fresh = qr && receiver.accept(qr.data)
+        if (qr) update()
+        if (fresh) {
           const done = receiver.parts.size
-          $('info').textContent = receiver.name+' · '+size(receiver.size)+' · '+done+' / '+receiver.count+' 帧'
+          $('info').textContent = receiver.name+' · '+size(receiver.size)+' · '+done+' / '+receiver.count+' 帧 · '+percent(done/receiver.count)+' · '+receiver.block+' B/帧'
           const bar = $('progress')
           bar.hidden = false
           bar.max = receiver.count

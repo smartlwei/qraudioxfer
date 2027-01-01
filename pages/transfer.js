@@ -1,5 +1,5 @@
-// Q2 frames are independent, so a receiver can join at any point.
-const BLOCK = 240
+// Q3 frames are independent, so a receiver can join at any point.
+export const blocks = [120, 240, 360, 480]
 export const LIMIT = 1024 * 1024
 const encode = bytes => btoa(String.fromCharCode(...bytes))
 const decode = text => Uint8Array.from(atob(text), c => c.charCodeAt(0))
@@ -8,37 +8,50 @@ async function digest(bytes) {
   return encode(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
 }
 
-export async function prepare(file) {
+export async function prepare(file, block = 240) {
+  if (!blocks.includes(block)) throw Error('无效的分块大小')
+  const id = crypto.getRandomValues(new Uint32Array(1))[0]
   if (file.size > LIMIT) throw Error('文件超过 1 MiB，请选择小一点的文件。')
   const bytes = new Uint8Array(await file.arrayBuffer())
   const name = encode(new TextEncoder().encode(file.name))
   if (name.length > 344) throw Error('请缩短文件名后重试。')
-  const header = ['Q2', await digest(bytes), bytes.length, name].join('|')
-  const count = Math.max(1, Math.ceil(bytes.length / BLOCK))
-  return {count, frame(i) {
-    return [header, i, encode(bytes.subarray(i * BLOCK, (i + 1) * BLOCK))].join('|')
+  const header = ['Q3:'+block+':'+id, await digest(bytes), bytes.length, name].join('|')
+  const count = Math.max(1, Math.ceil(bytes.length / block))
+  return {count, frame(sequence) {
+    const i = sequence % count
+    return [header, sequence, encode(bytes.subarray(i * block, (i + 1) * block))].join('|')
   }}
 }
 
 export class Receiver {
   parts = new Map()
   accept(text) {
-    if (!text.startsWith('Q2|') || text.length > 750) return false
+    this.event = null
+    if (text.length > 1100) return false
     const fields = text.split('|')
-    const [, hash, length, filename, index, data] = fields
-    const size = Number(length), i = Number(index)
-    const count = Math.max(1, Math.ceil(size / BLOCK))
+    const [version, hash, length, filename, index, data] = fields
+    const legacy = version === 'Q2'
+    if (!legacy && !/^Q3:(120|240|360|480):[0-9]{1,10}$/.test(version)) return false
+    const block = legacy ? 240 : Number(version.split(':')[1])
+    const size = Number(length), sequence = Number(index)
+    const count = Math.max(1, Math.ceil(size / block))
+    const i = sequence % count
     const key = fields.slice(0,4).join('|')
     if (fields.length !== 6 || !/^[A-Za-z0-9+/]{43}=$/.test(hash) ||
         !/^\d+$/.test(length) || size > LIMIT || !/^\d+$/.test(index) ||
-        i >= count || filename.length > 344 || this.parts.has(i) ||
+        sequence > 0xffffffff || (legacy && sequence >= count) || filename.length > 344 ||
+        (legacy ? this.parts.has(i) : sequence === this.lastSequence || (sequence < this.lastSequence && this.parts.has(i))) ||
         (this.key && this.key !== key)) return false
     try {
       const name = new TextDecoder('utf-8',{fatal:true}).decode(decode(filename))
         .replace(/[\\/\x00-\x1f\u202a-\u202e]/g, '_')
       const bytes = decode(data)
-      if (!name || bytes.length !== Math.min(BLOCK, size - BLOCK * i)) return false
-      Object.assign(this, {key, name, hash, size, count})
+      if (!name || bytes.length !== Math.min(block, size - block * i)) return false
+      Object.assign(this, {key, name, hash, size, count, block})
+      if (!legacy) this.lastSequence = Math.max(sequence, this.lastSequence ?? 0)
+      const fresh = !this.parts.has(i)
+      this.event = {i, sequence: legacy ? null : sequence, bytes: fresh ? bytes.length : 0, fresh}
+      if (!fresh) return false
       this.parts.set(i, bytes)
       return true
     } catch { return false }
@@ -47,7 +60,7 @@ export class Receiver {
   async assemble() {
     if (this.parts.size !== this.count) throw Error('尚未收齐')
     const bytes = new Uint8Array(this.size)
-    for (const [i, part] of this.parts) bytes.set(part, i * BLOCK)
+    for (const [i, part] of this.parts) bytes.set(part, i * this.block)
     if (await digest(bytes) !== this.hash) throw Error('文件校验失败，请重新扫描。')
     return new Blob([bytes], {type:'application/octet-stream'})
   }

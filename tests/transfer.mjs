@@ -44,3 +44,32 @@ const tx = await prepare(new File(['abc'],'file'))
 assert.ok(damaged.accept(tx.frame(0).replace(/YWJj$/, 'YWJk')))
 await assert.rejects(damaged.assemble(),/校验失败/)
 await assert.rejects(prepare({size:LIMIT+1}))
+
+import {sample} from '../pages/samples.js'
+import {Metrics} from '../pages/metrics.js'
+for (const key of ['1','5','10','20','50','100','500','test-document.pdf','loading.gif']) {
+  const file = sample(key)
+  if (Number(key)) assert.equal(file.size, Number(key)*1024)
+  for (const block of [120,240,360,480]) {
+    const sender = await prepare(file,block)
+    const receiver = new Receiver()
+    for (let i=0;i<sender.count;i++) assert.ok(receiver.accept(sender.frame(i)))
+    assert.equal((await receiver.assemble()).size,file.size)
+    if (key === '20') assert.equal(roundTrip(sender.frame(0)),sender.frame(0))
+  }
+}
+const sender = await prepare(sample('1'))
+const receiver = new Receiver(), metrics = new Metrics()
+for (const sequence of [3,4,4,6,7,8,9,10]) {
+  receiver.accept(sender.frame(sequence))
+  if (receiver.event) metrics.record(receiver.event,sender.count,sequence*350)
+}
+const result = metrics.read(3500,1024)
+assert.equal(result.first,0.8)
+assert.equal(result.loss,0.125)
+assert.equal(metrics.duplicates,2)
+assert.equal(result.eta,0)
+assert.equal(metrics.read(7000,1024).rate,0)
+assert.equal((await receiver.assemble()).size,1024)
+assert.ok(new Receiver().accept(tx.frame(0).replace(/^Q3:[^|]+/,'Q2')))
+console.log('All samples, block sizes, Q2 fallback and metrics OK')

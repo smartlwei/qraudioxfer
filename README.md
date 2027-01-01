@@ -8,10 +8,12 @@ The app works without a network once both pages have loaded. No file upload, mic
 
 ## Development
 
-Serve with `python3 -m http.server 8000 --directory pages` and open http://localhost:8000/. Use HTTPS for remote devices. Run `node tests/transfer.mjs` with Node 24. Pushes to main deploy pages/ through GitHub Actions.
+Serve with `python3 -m http.server 8000 --directory pages` and open http://localhost:8000/. Use HTTPS for remote devices. Run `node tests/transfer.mjs && node tests/dashboard.mjs` with Node 24. Pushes to main deploy pages/ through GitHub Actions.
 
 - pages/index.html and style.css provide the UI. app.js controls camera, playback and downloads.
-- pages/transfer.js encodes Q2 frames as pipe-separated version, Base64 SHA-256, byte length, Base64 UTF-8 filename, zero-based frame number and Base64 payload. Each frame carries up to 240 bytes. Empty files use one frame. The receiver collects unique frames for one file in memory and verifies the complete payload.
+- pages/transfer.js encodes Q3 frames as pipe-separated version:blockSize:sessionId, Base64 SHA-256, byte length, Base64 UTF-8 filename, zero-based playback sequence (modulo frame count gives the file index) and Base64 payload. Each frame carries 120, 240 (default), 360 or 480 bytes at most. Empty files use one frame. The receiver collects unique frames for one file in memory and verifies the complete payload.
 - pages/vendor contains qrcode-generator 1.4.4 and jsQR 1.4.0 with licenses.
 
-Limit 1 MiB. Standard playback targets 350 ms/frame. Reloading clears progress. The historical docs describe the retired v1 prototype, including audio and checkpoint features that are absent from Q2.
+Limit 1 MiB. Standard playback targets 350 ms/frame. Reloading clears progress. The historical docs describe the retired v1 prototype, including audio and checkpoint features that are absent from Q3.
+
+The sender test center includes deterministic text fixtures plus the original GIF and PDF from samples/. The receiver also accepts Q2 with limited statistics. The first cycle starts at the first decoded frame. Repeated scans of a stationary frame are ignored.

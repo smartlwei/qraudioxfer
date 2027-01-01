@@ -4,10 +4,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; media-src 'self' blob:; object-src 'none'; base-uri 'none'">
 <title>光渡 · QR Audio Xfer</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 <script defer src="vendor/qrcode.js"></script>
 <script defer src="vendor/jsQR.js"></script>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=3"></script>
 <header><a href="./"><svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#4742ec"/><path d="M7 12h18l-5-5M27 22H9l5 5" stroke="white" fill="none" stroke-width="3"/></svg>光渡 <small>QR AUDIO XFER</small></a><button id="guide">使用说明 ？</button></header>
 <main>
 <section id="home">
@@ -47,19 +47,38 @@
 <button id="back">← 重新选择角色</button>
 <h2 id="title"></h2>
 <p id="status" role="status"></p>
-<div id="picker"><button class="primary" id="choose">选择文件</button><input hidden type="file" id="file"><button id="demo">试传示例文本</button></div>
+<div id="picker">
+<div class="settings">
+<label>每帧容量<select id="block"><option>120</option><option selected>240</option><option>360</option><option>480</option></select> B</label>
+<label>播放间隔<select id="interval"><option value="650">慢速 · 650 ms</option><option selected value="350">标准 · 350 ms</option><option value="200">快速 · 200 ms</option><option value="125">极速 · 125 ms</option></select></label>
+</div><button class="primary" id="choose">选择文件</button><input hidden type="file" id="file"><button id="demo">试传示例文本</button>
+<section class="lab"><h3>测试中心</h3>
+<p>选择测试文件后开始播放。建议从 20 KiB 开始，两台手机可同时扫码。</p>
+<div id="samples"></div>
+<p id="estimate"></p>
+<button class="primary" id="startTest">开始测试</button>
+</section></div>
 <canvas hidden id="code"></canvas>
 <video hidden autoplay muted playsinline id="video"></video>
 <p id="info"></p>
 <progress hidden id="progress"></progress>
-<div id="play" hidden><button id="pause">暂停</button><select aria-label="播放速度" id="speed"><option value="650">慢速</option><option selected value="350">标准</option><option value="200">快速</option></select><button id="finish">结束发送</button></div>
+<div id="play" hidden><button id="pause">暂停</button><select aria-label="播放速度" id="speed"><option value="650">慢速</option><option selected value="350">标准</option><option value="200">快速</option><option value="125">极速</option></select><button id="finish">结束发送</button></div>
 <button hidden class="primary" id="retry">重新扫描</button>
 <a hidden class="primary" id="save">保存文件</a>
+<section hidden id="stats">
+<div class="metrics">
+<div>实时速度<b id="rate"></b></div><div>已用时间<b id="elapsed"></b></div><div>预计剩余<b id="eta"></b></div>
+<div>首轮接收率<b id="first"></b></div><div>漏帧率<b id="loss"></b></div><div>重复帧<b id="duplicates"></b></div>
+</div>
+<div class="legend">分块进度 <small>绿色已收 · 橙色漏扫 · 灰色待扫</small></div>
+<div id="grid"></div>
+<details><summary>统计口径</summary>从首次识别起计时，连续一个文件周期算首轮。速度统计近 3 秒新增字节，剩余时间按平均有效速度估计。漏帧率按已观测播放序号中的空缺计算。重复帧仅统计再次播放的已收块。旧版二维码仅提供基础统计。</details>
+</section>
 </section>
 </main>
 <dialog><form method="dialog"><button>关闭 ×</button></form><h2>如何传文件？</h2>
 <p>两台设备加载完页面后即可断网。发送端选好文件后会自动循环播放二维码，接收端允许摄像头访问后对准整个码。</p>
 <p>漏扫的帧会在下一轮补齐。识别困难时请放慢播放、提高屏幕亮度或调整距离，避免反光。</p>
 <p>接收端校验通过后点击保存，再手动结束发送。传输未加密，请避免旁人拍摄，只打开可信文件。</p>
-<p>每帧最多 240 字节，适合小文件。标准速度下 100 KiB 一轮约需 2 分半钟。刷新会清空进度。</p></dialog>
+<p>每帧默认 240 字节，适合小文件。标准速度下 100 KiB 一轮约需 2 分半钟。刷新会清空进度。</p></dialog>
 </html>
