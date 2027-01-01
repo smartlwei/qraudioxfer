@@ -1,3 +1,5 @@
+import {Sound} from './sound.js'
+import {audioSeconds,AUDIO_BLOCK} from './modem.js'
 import {collection, unpack} from './court.js?v=6'
 import {identify, resetPreview} from './preview.js?v=6'
 import {Receiver, prepare, draw, LIMIT} from './transfer.js?v=6'
@@ -10,7 +12,26 @@ const status = text => $('status').textContent = text
 const size = n => n >= 1048576 ? (n/1048576).toFixed(1)+' MiB' : n < 1024 ? n+' B' : (n/1024).toFixed(1)+' KiB'
 let ticker
 let session = 0, timer, stream, url, paused
-function stopCamera() {
+let mode = 'optical', sound
+const audio = () => mode!=='optical'
+const visual = () => mode!=='acoustic'
+const labels = {optical:'二维码',acoustic:'声音',dual:'双通道'}
+for (const id of Object.keys(labels)) $(id).onclick = () => {
+  mode = id
+  for (const key of Object.keys(labels)) $(key).setAttribute('aria-pressed',key===mode)
+  $('sendHint').textContent = !audio()?'选择文件，展示动态二维码':visual()?'展示二维码并播放声音':'选择文件，用扬声器播放'
+  $('receiveHint').textContent = !audio()?'打开摄像头，扫描另一台设备':visual()?'同时使用摄像头和麦克风':'打开麦克风，接收声音'
+  $('channelHint').textContent = audio()?'两端选择相同通道 · 实验功能，建议先试 49 B 文本':'两台设备选择相同通道'
+  $('settings').hidden = !visual()
+  $('capacity').hidden = audio()
+  estimate()
+}
+function stopMedia() {
+  sound?.close()
+  sound = null
+  $('soundPanel').hidden = true
+  $('broadcast').onclick = null
+  $('level').value = 0
   stream?.getTracks().forEach(track => track.stop())
   stream = null
   $('video').srcObject = null
@@ -24,7 +45,7 @@ function reset() {
   $('stats').hidden = true
   $('grid').replaceChildren()
   clearTimeout(timer)
-  stopCamera()
+  stopMedia()
   if (url) URL.revokeObjectURL(url)
   $('save').removeAttribute('href')
   $('save').textContent = '保存文件'
@@ -39,7 +60,7 @@ function openRole(title) {
   reset()
   $('home').hidden = true
   $('work').hidden = false
-  $('title').textContent = title
+  $('title').textContent = title+' · '+labels[mode]
 }
 $('guide').onclick = () => document.querySelector('dialog').showModal()
 $('back').onclick = $('finish').onclick = reset
@@ -47,7 +68,7 @@ window.addEventListener('pagehide',reset)
 $('send').onclick = () => {
   openRole('发送文件')
   $('picker').hidden = false
-  status('选择后自动展示二维码，或将文件拖到这里。上限 100 MiB。')
+  status(audio()?'声音每帧 120 B，适合小文件。选好后点击播放。':'选择后自动展示二维码，或将文件拖到这里。上限 100 MiB。')
 }
 $('choose').onclick = () => $('file').click()
 $('file').onchange = () => send($('file').files[0])
@@ -67,9 +88,7 @@ for (const item of collection) {
       identify(file,file.name,hash)
       const available = file.size<=LIMIT
       const frames = Math.ceil(file.size/blockSize())
-      const seconds = frames*Number($('interval').value)/1000
-      const duration = timeLabel(seconds)
-      status(available ? frames+' 帧 · 一轮约 '+duration+'（不含绘制耗时）' :
+      status(available ? prediction(file) :
         '样本已校验，可预览或下载。当前二维码传输上限为 100 MiB。')
       url = URL.createObjectURL(file)
       $('save').href = url
@@ -91,11 +110,15 @@ for (const item of collection) {
   $('court').append(button)
 }
 let selected = '20'
-const blockSize = () => Number($('block').value)
+const blockSize = () => audio()?AUDIO_BLOCK:Number($('block').value)
+function prediction(file) {
+  const frames = Math.max(1,Math.ceil(file.size/blockSize()))
+  const qr = visual()?'二维码 '+timeLabel(frames*Number($('interval').value)/1000):''
+  const wave = audio()?'声音 '+timeLabel(audioSeconds(file.size,file.name)):''
+  return frames+' 帧 · 每轮预计 '+[qr,wave].filter(Boolean).join(' / ')
+}
 function estimate() {
-  const frames = Math.ceil(sample(selected).size/blockSize())
-  const seconds = Math.ceil(frames * Number($('interval').value)/1000)
-  $('estimate').textContent = frames+' 帧 · 每轮约 '+timeLabel(seconds)+'（不含绘制耗时）'
+  $('estimate').textContent = prediction(sample(selected))
 }
 for (const key of ['1','5','10','20','50','100','500','loading.gif','test-document.pdf']) {
   const button = document.createElement('button')
@@ -125,35 +148,74 @@ async function send(file) {
   try {
     const data = await prepare(file, blockSize())
     if (token !== session) return
-    let sequence = 0
+    let sequence = 0, acousticSequence = 0, started = false
     $('speed').value = $('interval').value
     paused = false
     $('pause').textContent = '暂停'
     $('title').textContent = file.name+' · '+size(file.size)
-    status('请用接收端扫码，确认保存后再结束发送。')
+    function position(seq) {
+      return '第 '+(Math.floor(seq/data.count)+1)+' 轮 · 第 '+(seq%data.count+1)+' / '+data.count+' 帧'
+    }
     function show() {
-      const index = sequence % data.count
-      const round = Math.floor(sequence / data.count)+1
       draw($('code'), data.frame(sequence), window.qrcode)
-      $('info').textContent = '第 '+round+' 轮 · 第 '+(index+1)+' / '+data.count+' 帧'
-      if (data.count > 1) timer = setTimeout(() => {
-        sequence++
-        show()
-      }, Number($('speed').value))
+      $('info').textContent = position(sequence)
+      if (data.count>1) timer = setTimeout(() => {sequence++;show()},Number($('speed').value))
     }
-    show()
-    $('play').hidden = $('code').hidden = false
-    $('pause').hidden = $('speed').hidden = data.count === 1
-    $('pause').onclick = () => {
-      paused = !paused
-      $('pause').textContent = paused ? '继续' : '暂停'
-      if (paused) clearTimeout(timer)
-      else show()
+    async function transmit() {
+      const active = sound
+      $('soundNote').textContent = '声音 · '+position(acousticSequence)
+      try {
+        await active.play(data.frame(acousticSequence),()=>{
+          if (session!==token || sound!==active) return
+          acousticSequence++
+          transmit()
+        })
+      } catch {
+        if (session!==token || sound!==active) return
+        pause()
+        status('无法播放声音，请检查音频输出后继续。')
+      }
     }
+    function pause() {
+      paused = true
+      clearTimeout(timer)
+      sound?.close()
+      sound = null
+      $('pause').textContent = '继续'
+      if (audio()) $('soundNote').textContent = '声音已暂停'
+    }
+    function start() {
+      if (audio()) {
+        try { sound = new Sound() }
+        catch (error) { status(error.message);return }
+        $('broadcast').hidden = true
+        $('soundTitle').textContent = '扬声器发送中'
+        transmit()
+      }
+      started = true
+      paused = false
+      $('pause').textContent = '暂停'
+      $('pause').hidden = !audio() && data.count===1
+      $('speed').hidden = !visual() || data.count===1
+      $('code').hidden = !visual()
+      if (visual()) show()
+      status('正在循环发送，请确认接收端保存后结束。')
+    }
+    $('play').hidden = false
+    $('pause').hidden = $('speed').hidden = true
+    $('pause').onclick = () => paused?start():pause()
+    if (audio()) {
+      status(prediction(file))
+      $('soundPanel').hidden = $('broadcast').hidden = false
+      $('level').hidden = true
+      $('soundTitle').textContent = '请先开启接收端'
+      $('soundNote').textContent = '会发出连续可听音调，请先调低音量，使用外放。'
+      $('broadcast').onclick = start
+    } else start()
     identify(file,file.name,data.hash,() => {
-      if (paused || data.count===1) return
-      $('pause').onclick()
-      return () => { if (session===token && paused) $('pause').onclick() }
+      if (!started || paused || (!audio() && data.count===1)) return
+      pause()
+      return () => { if (session===token && paused) start() }
     })
   } catch (error) {
     if (token !== session) return
@@ -218,31 +280,90 @@ $('receive').onclick = $('retry').onclick = async () => {
   const update = dashboard(receiver)
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d',{willReadFrequently:true})
+  let finished = false, errors = 0, heard = 0, scanned = 0
+  for (const key of ['firstBox','lossBox','repeatBox']) $(key).hidden = mode==='dual'
+  $('retry').textContent = '重新接收'
   function fail(message) {
     if (session !== token) return
+    finished = true
+    clearTimeout(timer)
     clearInterval(ticker)
-    stopCamera()
+    stopMedia()
     status(message)
     $('retry').hidden = false
   }
-  status('请允许使用摄像头。')
-  try {
-    const camera = await navigator.mediaDevices.getUserMedia({
-      video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}
-    })
-    if (token !== session) return camera.getTracks().forEach(t => t.stop())
-    stream = camera
-    video.srcObject = stream
-    video.hidden = false
-    await video.play()
-    if (token !== session) return
-    status('对准完整二维码，保持稳定。')
-    scan()
-  } catch {
-    fail('无法开启摄像头。请使用 HTTPS 或 localhost，检查相机权限和占用情况。')
+  async function accept(text,source) {
+    if (token!==session || finished) return
+    try {
+      const fresh = receiver.accept(text)
+      if (mode==='dual' && receiver.event) receiver.event.sequence = null
+      update()
+      if (fresh) source==='audio'?heard++:scanned++
+      if (audio()) $('soundNote').textContent = '声音新增 '+heard+' 帧 · 坏帧 '+errors+(visual()?' · 扫码新增 '+scanned+' 帧':'')
+      if (!fresh) return
+      const done = receiver.received
+      const counts = mode==='dual'?' · 扫码 '+scanned+' / 声音 '+heard:''
+      $('info').textContent = receiver.name+' · '+size(receiver.size)+' · '+done+' / '+receiver.count+' 帧 · '+percent(done/receiver.count)+' · '+receiver.block+' B/帧'+counts
+      const bar = $('progress')
+      bar.hidden = false
+      bar.max = receiver.count
+      bar.value = done
+      status('正在接收，漏帧会在下一轮补齐。')
+      if (done!==receiver.count) return
+      finished = true
+      clearTimeout(timer)
+      stopMedia()
+      status('正在校验…')
+      const blob = await receiver.assemble()
+      if (token !== session) return
+      identify(blob,receiver.name,receiver.hash)
+      url = URL.createObjectURL(blob)
+      $('save').href = url
+      $('save').download = receiver.name
+      $('save').hidden = false
+      status('接收完成，SHA-256 校验通过。')
+    } catch (error) { fail(error.message) }
   }
-  async function scan() {
-    if (token !== session) return
+  const devices = mode==='dual'?'摄像头和麦克风':audio()?'麦克风':'摄像头'
+  status('请允许使用'+devices+'。')
+  try {
+    const active = audio() ? new Sound() : null
+    sound = active
+    active?.ctx.resume().catch(()=>{})
+    const media = await navigator.mediaDevices.getUserMedia({
+      video:visual() && {facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},
+      audio:audio() && {channelCount:1,echoCancellation:false,noiseSuppression:false,autoGainControl:false}
+    })
+    if (token!==session) return media.getTracks().forEach(t=>t.stop())
+    stream = media
+    for (const track of media.getTracks()) track.onended = () => {
+      if (!finished) fail(devices+'已关闭，请重试。')
+    }
+    if (active) {
+      active.stream = media
+      $('soundPanel').hidden = $('level').hidden = false
+      $('broadcast').hidden = true
+      $('soundTitle').textContent = '麦克风电平'
+      $('soundNote').textContent = '等待声音同步…'
+      await active.capture(text=>accept(text,'audio'),state=>{
+        if (token!==session || finished) return
+        $('soundNote').textContent = state==='sync'?'已同步，正在解码…':'坏帧 '+(++errors)+' · 等待下一帧'
+      },level=>{ $('level').value = level },fail)
+      if (token!==session || finished) return
+    }
+    if (visual()) {
+      video.srcObject = media
+      video.hidden = false
+      await video.play()
+      if (token!==session || finished) return
+      scan()
+    }
+    if (!receiver.received) status(audio()?'接收已开启，请在发送端播放声音。'+(visual()?'同时对准二维码。':''):'对准完整二维码，保持稳定。')
+  } catch (error) {
+    if (!finished) fail('无法启动'+devices+'。请检查 HTTPS、权限和设备占用。'+error.message)
+  }
+  function scan() {
+    if (token!==session || finished) return
     try {
       const side = Math.min(video.videoWidth, video.videoHeight)
       if (!stream.active) return fail('相机已关闭，请重试。')
@@ -251,32 +372,9 @@ $('receive').onclick = $('retry').onclick = async () => {
         if (canvas.width !== n || canvas.height !== n) canvas.width = canvas.height = n
         ctx.drawImage(video,(video.videoWidth-side)/2,(video.videoHeight-side)/2,side,side,0,0,n,n)
         const qr = window.jsQR(ctx.getImageData(0,0,n,n).data,n,n,{inversionAttempts:'dontInvert'})
-        const fresh = qr && receiver.accept(qr.data)
-        if (qr) update()
-        if (fresh) {
-          const done = receiver.received
-          $('info').textContent = receiver.name+' · '+size(receiver.size)+' · '+done+' / '+receiver.count+' 帧 · '+percent(done/receiver.count)+' · '+receiver.block+' B/帧'
-          const bar = $('progress')
-          bar.hidden = false
-          bar.max = receiver.count
-          bar.value = done
-          status('正在接收，漏帧会在下一轮补齐。')
-          if (done === receiver.count) {
-            stopCamera()
-            status('正在校验…')
-            const blob = await receiver.assemble()
-            if (token !== session) return
-            identify(blob,receiver.name,receiver.hash)
-            url = URL.createObjectURL(blob)
-            $('save').href = url
-            $('save').download = receiver.name
-            $('save').hidden = false
-            status('接收完成，SHA-256 校验通过。')
-            return
-          }
-        }
+        if (qr) accept(qr.data,'qr')
       }
-      timer = setTimeout(scan,50)
+      if (!finished) timer = setTimeout(scan,50)
     } catch (error) { fail(error.message) }
   }
 }

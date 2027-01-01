@@ -2,17 +2,23 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; media-src 'self' blob:; img-src 'self' blob:; frame-src blob:; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob:; connect-src 'none'; media-src 'self' blob:; img-src 'self' blob:; frame-src blob:; object-src 'none'; base-uri 'none'">
 <title>光渡 · QR Audio Xfer</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 <script defer src="vendor/qrcode.js"></script>
 <script defer src="vendor/jsQR.js"></script>
-<script type="module" src="app.js?v=6"></script>
+<script type="module" src="app.js?v=7"></script>
 <header><a href="./"><svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#4742ec"/><path d="M7 12h18l-5-5M27 22H9l5 5" stroke="white" fill="none" stroke-width="3"/></svg>光渡 <small>QR AUDIO XFER</small></a><button id="guide">使用说明 ？</button></header>
 <main>
 <section id="home">
 <h1>面对面传文件</h1>
 <p>两台设备打开此页，分别选择发送和接收。</p>
+<div id="channels" role="group" aria-label="传输通道">
+<button id="optical" aria-pressed="true">二维码</button>
+<button id="acoustic" aria-pressed="false">声音</button>
+<button id="dual" aria-pressed="false">双通道</button>
+</div>
+<p id="channelHint">两台设备选择相同通道</p>
 <div class="roles">
 <button id="send">
 <svg viewBox="0 0 240 126" aria-hidden="true">
@@ -26,7 +32,7 @@
 <circle cx="175" cy="47" r="28" fill="#514aff"/>
 <path d="M175 61V34m-12 12 12-12 12 12" stroke="white" stroke-width="4" fill="none"/>
 </g><path d="M28 43v16m-8-8h16m174 27h12m-6-6v12" stroke="#7069fa" stroke-width="3"/></svg>
-<strong>发送文件 <span>↗</span></strong>选择文件，展示动态二维码</button>
+<strong>发送文件 <span>↗</span></strong><em id="sendHint">选择文件，展示动态二维码</em></button>
 <button id="receive">
 <svg viewBox="0 0 240 126" aria-hidden="true">
 <ellipse cx="120" cy="112" rx="75" ry="7" fill="#b5e8d6"/>
@@ -39,17 +45,17 @@
 <circle cx="77" cy="74" r="26" fill="#16af89"/>
 <path d="M77 61v26M66 76l11 11 11-11" stroke="white" stroke-width="4" fill="none"/>
 </g><path d="M60 19v16m-8-8h16m112 54h14m-7-7v14" stroke="#16af89" stroke-width="3"/></svg>
-<strong>接收文件 <span>↙</span></strong>打开摄像头，扫描另一台设备</button>
+<strong>接收文件 <span>↙</span></strong><em id="receiveHint">打开摄像头，扫描另一台设备</em></button>
 </div>
-<p class="note">文件仅通过屏幕传递 · 无需登录 · 不上传服务器</p>
+<p class="note">本地传输 · 无需登录 · 不上传服务器</p>
 </section>
 <section id="work" hidden>
 <button id="back">← 重新选择角色</button>
 <h2 id="title"></h2>
 <p id="status" role="status"></p>
 <div id="picker">
-<div class="settings">
-<label>每帧容量<select id="block"><option>120</option><option selected>240</option><option>360</option><option>480</option><option>720</option><option>960</option><option>1200</option><option>1400</option><option>1800</option></select> B</label>
+<div class="settings" id="settings">
+<label id="capacity">每帧容量<select id="block"><option>120</option><option selected>240</option><option>360</option><option>480</option><option>720</option><option>960</option><option>1200</option><option>1400</option><option>1800</option></select> B</label>
 <label>播放间隔<select id="interval"><option value="650">慢速 · 650 ms</option><option selected value="350">标准 · 350 ms</option><option value="200">快速 · 200 ms</option><option value="125">极速 · 125 ms</option></select></label>
 </div><button class="primary" id="choose">选择文件</button><input hidden type="file" id="file"><button id="demo">试传示例文本</button>
 <section class="lab"><h3>测试中心</h3>
@@ -57,7 +63,7 @@
 <p>选择文件后可预览、下载或传输。首次加载需联网。</p>
 <div id="court"></div>
 <h4>快速传输测试</h4>
-<p>选择测试文件后开始播放。建议从 20 KiB 开始，两台手机可同时扫码。</p>
+<p>选择测试文件后开始播放。可在两台设备上同时接收。</p>
 <div id="samples"></div>
 <p id="estimate"></p>
 <button class="primary" id="startTest">开始测试</button>
@@ -68,6 +74,12 @@
 <details id="hashDetails"><summary>查看完整 SHA-256</summary>
 <code id="fullHash"></code><button id="copyHash">复制 SHA-256</button></details>
 </section>
+<div id="soundPanel" hidden>
+<b id="soundTitle"></b>
+<p id="soundNote"></p>
+<meter hidden id="level" min="0" max="1" value="0" aria-label="麦克风电平"></meter>
+<button hidden class="primary" id="broadcast">开始播放声音</button>
+</div>
 <canvas hidden id="code"></canvas>
 <video hidden autoplay muted playsinline id="video"></video>
 <p id="info"></p>
@@ -79,7 +91,7 @@
 <section hidden id="stats">
 <div class="metrics">
 <div>实时速度<b id="rate"></b></div><div>已用时间<b id="elapsed"></b></div><div>预计剩余<b id="eta"></b></div>
-<div>首轮接收率<b id="first"></b></div><div>漏帧率<b id="loss"></b></div><div>重复帧<b id="duplicates"></b></div>
+<div id="firstBox">首轮接收率<b id="first"></b></div><div id="lossBox">漏帧率<b id="loss"></b></div><div id="repeatBox">重复帧<b id="duplicates"></b></div>
 </div>
 <div class="legend"><span id="groupSize">分块进度</span> <small>绿已收齐 · 蓝部分 · 橙漏扫 · 灰待扫</small></div>
 <div id="grid"></div>
@@ -88,7 +100,8 @@
 </section>
 </main>
 <dialog><form method="dialog"><button>关闭 ×</button></form><h2>如何传文件？</h2>
-<p>两台设备加载完页面后即可断网。发送端选好文件后会自动循环播放二维码，接收端允许摄像头访问后对准整个码。</p>
+<p>两端选择相同通道。声音模式使用扬声器和麦克风，请先开启接收，再低音量外放。声音可能被周围设备录到，传输未加密。双通道同时扫码和听音，两路都能传完整文件，按块去重。</p>
+<p>二维码模式下，两台设备加载完页面后即可断网。发送端选好文件后会自动循环播放二维码，接收端允许摄像头访问后对准整个码。</p>
 <p>漏扫的帧会在下一轮补齐。识别困难时请放慢播放、提高屏幕亮度或调整距离，避免反光。</p>
 <p>接收端校验通过后点击保存，再手动结束发送。传输未加密，请避免旁人拍摄，只打开可信文件。</p><p>两端的核对码是文件 SHA-256 的前 12 位。点开完整摘要即可复制。发送中预览会暂时停止播放，关闭后恢复。</p>
 <p>上限 100 MiB。每帧默认 240 字节，最高 1800 字节。高密度二维码难以识别时，请降低容量。标准速度下 100 KiB 一轮约需 2 分半钟。刷新会清空进度。</p></dialog>

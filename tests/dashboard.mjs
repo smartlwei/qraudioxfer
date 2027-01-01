@@ -83,3 +83,77 @@ assert.equal(list.children.length,1)
 ui.viewer.close()
 ui.returnLab.onclick()
 console.log('ZIP summary, full list, pagination and search OK')
+
+// Simulate the DOM/Web Audio boundary; keep the actual modulator, worklet,
+// decoder, file protocol and UI handlers in the path.
+import vm from 'node:vm'
+let signal,worklet,processor,request,stopped,closed
+window.AudioContext = class {
+  sampleRate=48000
+  destination={}
+  audioWorklet={async addModule(url) {
+    const source = await (await fetch(url)).text()
+    vm.runInNewContext(source,{
+      AudioWorkletProcessor: class {},
+      registerProcessor(name,Class){ processor = new Class() }
+    })
+  }}
+  async resume(){}
+  async close(){closed=true}
+  createBuffer(){return {copyToChannel(data){signal=data}}}
+  createBufferSource(){return {connect(){},disconnect(){},start(){},stop(){}}}
+  createMediaStreamSource(){return {connect(){},disconnect(){}}}
+}
+globalThis.AudioWorkletNode = class {
+  port={close(){}}
+  constructor(){
+    worklet=this
+    processor.port={postMessage:data=>this.port.onmessage({data})}
+  }
+  connect(){}
+  disconnect(){}
+}
+navigator.mediaDevices.getUserMedia=async options=>{
+  request=options
+  return {active:true,getTracks:()=>[{stop(){stopped=true}}]}
+}
+ui.back.onclick()
+ui.acoustic.onclick()
+ui.send.onclick()
+await ui.demo.onclick()
+assert.equal(ui.code.hidden,true)
+assert.equal(ui.broadcast.hidden,false)
+assert.equal(signal,undefined)
+ui.broadcast.onclick()
+await Promise.resolve()
+assert.ok(signal.length>100000)
+ui.pause.onclick()
+assert.ok(closed)
+ui.finish.onclick()
+closed=false
+await ui.receive.onclick()
+assert.equal(request.video,false)
+assert.equal(request.audio.channelCount,1)
+assert.ok(worklet)
+for(let i=0;i<signal.length;i+=128) {
+  processor.process([[signal.subarray(i,i+128)]])
+}
+for(let i=0;i<20 && ui.save.hidden;i++) await new Promise(resolve=>setTimeout(resolve,10))
+assert.equal(ui.save.download,'hello.txt')
+assert.equal(ui.save.hidden,false)
+assert.ok(stopped && closed)
+ui.back.onclick()
+console.log('Simulated speaker → AudioWorklet → SHA-256 → save and device release OK')
+import {modulate} from '../pages/modem.js'
+const dual = await prepare(new File([new Uint8Array(180)],'mixed.bin'),120)
+window.jsQR = () => ({data:dual.frame(1)})
+ui.dual.onclick()
+await ui.receive.onclick()
+assert.ok(request.video && request.audio)
+const pcm=modulate(dual.frame(0),48000)
+for(let i=0;i<pcm.length;i+=128) processor.process([[pcm.subarray(i,i+128)]])
+for(let i=0;i<20 && ui.save.hidden;i++) await new Promise(resolve=>setTimeout(resolve,10))
+assert.equal(ui.save.download,'mixed.bin')
+assert.match(ui.info.textContent,/扫码 1 . 声音 1/)
+ui.back.onclick()
+console.log('Mixed QR and acoustic receiver OK')

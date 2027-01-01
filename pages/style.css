@@ -114,3 +114,13 @@ body:has(#identity:not([hidden])) header{padding-block:10px}
 .member{border-top:1px solid #ddddef;margin-top:12px;padding-top:10px}
 .member button{max-width:100%;overflow-wrap:anywhere;text-align:left;color:#3731c4}
 #contents pre{max-height:50vh;overflow:auto}
+#channels{display:inline-flex;border:1px solid #dcdcec;background:white;border-radius:16px;padding:4px}
+#channels button{border:0;padding:9px clamp(14px,4vw,27px)}
+#channels [aria-pressed=true]{background:#4742ed;color:white}
+#channelHint{font-size:14px;margin:9px 0}
+#channels~.roles{margin-top:22px}
+.roles em{font-style:normal}
+#soundPanel{padding:12px;border-radius:14px;background:#e3f8f1;margin:12px 0;color:#145847}
+#soundPanel p{margin:4px 0;font-size:14px;color:inherit}
+#soundPanel meter{width:90%;height:18px}
+#broadcast{margin-top:8px}
