@@ -6,7 +6,7 @@ import {sample} from '../pages/samples.js'
 import qrcode from '../pages/vendor/qrcode.js'
 const element = () => ({
   showModal(){this.open=true}, close(){this.open=false;this.onclose?.()},
-  children: [], append(item) {this.children.push(...(item.fragment ? item.children : [item]))},
+  value: '', children: [], append(item) {this.children.push(...(item.fragment ? item.children : [item]))},
   replaceChildren(){this.children=[]}, setAttribute(){},removeAttribute(){},
   getContext(){return {drawImage(){},fillRect(){},getImageData(){return {}}}}
 })
@@ -65,6 +65,21 @@ ui.finish.onclick()
 ui.send.onclick()
 await ui.court.children[2].onclick()
 assert.equal(ui.save.download,'court-07-2MiB.png')
-assert.equal(ui.playSample.hidden,true)
+assert.equal(ui.playSample.hidden,false)
 ui.returnLab.onclick()
 assert.equal(ui.picker.hidden,false)
+await ui.court.children[5].onclick()
+assert.equal(ui.preview.textContent,'浏览 ZIP')
+await ui.preview.onclick()
+const [,search,nav,list] = ui.contents.children
+assert.equal(list.children.length,6)
+nav.children[0].onclick()
+assert.equal(list.children.length,10)
+nav.children[2].onclick()
+assert.match(list.children[0].children[0].textContent,/^11\./)
+search.value='shot-014'
+search.oninput()
+assert.equal(list.children.length,1)
+ui.viewer.close()
+ui.returnLab.onclick()
+console.log('ZIP summary, full list, pagination and search OK')

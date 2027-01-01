@@ -1,14 +1,10 @@
 import manifest from './court/manifest.js?v=5'
 
-const labels = {
-  txt: '赛后采访', mp4: '绝杀短片 · 6 秒', png: '起跳海报', gif: '循环回放',
-  pdf: '分镜册 · 12 页', zip50: '30 帧 + 封面', zip100: '60 帧 + 封面'
-}
 export const collection = Object.entries(manifest).map(([key,entry]) => {
   const ext = key.startsWith('zip') ? 'zip' : key
   const unit = entry.size < 1048576 ? 'KiB' : 'MiB'
   const size = entry.size / (unit==='KiB'?1024:1048576)
-  return {...entry,key,label:labels[key],ext,display:size+' '+unit,
+  return {...entry,key,ext,display:size+' '+unit,
     name:'court-07-'+size+unit+'.'+ext}
 })
 

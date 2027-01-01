@@ -50,7 +50,7 @@ import {Metrics} from '../pages/metrics.js'
 for (const key of ['1','5','10','20','50','100','500','test-document.pdf','loading.gif']) {
   const file = sample(key)
   if (Number(key)) assert.equal(file.size, Number(key)*1024)
-  for (const block of [120,240,360,480]) {
+  for (const block of [120,240,360,480,720,960,1200,1400,1800]) {
     const sender = await prepare(file,block)
     const receiver = new Receiver()
     for (let i=0;i<sender.count;i++) assert.ok(receiver.accept(sender.frame(i)))
@@ -73,3 +73,13 @@ assert.equal(metrics.read(7000,1024).rate,0)
 assert.equal((await receiver.assemble()).size,1024)
 assert.ok(new Receiver().accept(tx.frame(0).replace(/^Q3:[^|]+/,'Q2')))
 console.log('All samples, block sizes, Q2 fallback and metrics OK')
+
+// Maximal accepted UTF-8 name and 10-digit sequence exercise QR versions near capacity.
+for (const block of [1400,1800]) {
+  const tx=await prepare(new File([crypto.getRandomValues(new Uint8Array(block))],'图'.repeat(86)),block)
+  const rx=new Receiver()
+  assert.ok(rx.accept(roundTrip(tx.frame(4294967295))))
+  assert.equal((await rx.assemble()).size,block)
+}
+assert.equal(LIMIT,104857600)
+assert.equal(new Receiver().accept(sender.frame(0).replace('|1024|','|104857601|')),false)

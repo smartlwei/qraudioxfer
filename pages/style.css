@@ -18,7 +18,7 @@ p{margin:8px auto 24px;color:#64647c;overflow-wrap:anywhere}
 .roles button:hover{transform:translateY(-5px);box-shadow:0 16px 30px #20265e10}
 .roles svg{width:100%;height:156px}
 strong{font-size:26px;margin:25px 0 6px;color:#191938}
-span{border-radius:50%;background:#4742ed;color:white;width:42px;text-align:center;line-height:42px}
+.roles span{border-radius:50%;background:#4742ed;color:white;width:42px;text-align:center;line-height:42px}
 #receive span{background:#087e67}
 .note,header button,#back{font-size:14px}
 #work,dialog{padding:24px;border:1px solid #dedeea;border-radius:24px;background:white;max-width:590px;margin:auto}
@@ -41,7 +41,7 @@ small{display:none}
 .roles button{width:100%;padding:18px;font-size:13px}
 .roles svg{width:34%;height:100px;float:left;margin-right:10px}
 strong{font-size:21px;margin:15px 0 8px}
-span{width:30px;line-height:30px}
+.roles span{width:30px;line-height:30px}
 #work{padding:12px}
 button,select{padding:9px 12px}
 .note{font-size:12px}
@@ -105,8 +105,12 @@ body:has(#identity:not([hidden])) header{padding-block:10px}
 }
 #court{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #court button{text-align:left;padding:10px 12px;font-size:15px;font-weight:650}
-#court small{display:block;letter-spacing:0;font:13px/1.6 system-ui}
-#court button:nth-child(-n+2){background:#dff8ef;border-color:#aadfcb;color:#155547}
-#court button:nth-child(5){grid-column:span 2}
+#court button:last-child{grid-column:span 2}
 .lab h4{margin:18px 0 4px}
 #sampleActions{margin:14px auto 0}
+#grid .partial{background:#6574e8}
+#contents input[type=search]{width:100%;padding:10px;font:inherit;border:1px solid #cccde0;border-radius:10px;margin-bottom:12px}
+#contents button{padding:7px 10px;font-size:14px;margin:0 4px 6px 0}
+.member{border-top:1px solid #ddddef;margin-top:12px;padding-top:10px}
+.member button{max-width:100%;overflow-wrap:anywhere;text-align:left;color:#3731c4}
+#contents pre{max-height:50vh;overflow:auto}

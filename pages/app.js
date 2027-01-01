@@ -1,12 +1,13 @@
-import {collection, unpack} from './court.js?v=5'
-import {identify, resetPreview} from './preview.js'
-import {Receiver, prepare, draw, LIMIT} from './transfer.js?v=5'
+import {collection, unpack} from './court.js?v=6'
+import {identify, resetPreview} from './preview.js?v=6'
+import {Receiver, prepare, draw, LIMIT} from './transfer.js?v=6'
 import {sample} from './samples.js'
 import {Metrics} from './metrics.js'
 
 const $ = id => document.getElementById(id)
+const timeLabel = s => s>=3600 ? (s/3600).toFixed(1)+' 小时' : s>=60 ? (s/60).toFixed(1)+' 分钟' : Math.ceil(s)+' 秒'
 const status = text => $('status').textContent = text
-const size = n => n < 1024 ? n+' B' : (n/1024).toFixed(1)+' KiB'
+const size = n => n >= 1048576 ? (n/1048576).toFixed(1)+' MiB' : n < 1024 ? n+' B' : (n/1024).toFixed(1)+' KiB'
 let ticker
 let session = 0, timer, stream, url, paused
 function stopCamera() {
@@ -17,6 +18,7 @@ function stopCamera() {
 }
 function reset() {
   resetPreview()
+  $('pause').onclick = null
   session++
   clearInterval(ticker)
   $('stats').hidden = true
@@ -45,7 +47,7 @@ window.addEventListener('pagehide',reset)
 $('send').onclick = () => {
   openRole('发送文件')
   $('picker').hidden = false
-  status('选择后自动展示二维码，或将文件拖到这里。上限 1 MiB。')
+  status('选择后自动展示二维码，或将文件拖到这里。上限 100 MiB。')
 }
 $('choose').onclick = () => $('file').click()
 $('file').onchange = () => send($('file').files[0])
@@ -54,13 +56,10 @@ $('returnLab').onclick = () => $('send').onclick()
 for (const item of collection) {
   const button = document.createElement('button')
   button.textContent = item.ext.toUpperCase()+' · '+item.display
-  const caption = document.createElement('small')
-  caption.textContent = item.label
-  button.append(caption)
   button.onclick = async () => {
     const token = ++session
     $('picker').hidden = true
-    $('title').textContent = item.label+' · '+item.display
+    $('title').textContent = item.name+' · '+item.display
     status('正在准备样本并核对 SHA-256…')
     try {
       const {file,hash} = await unpack(item)
@@ -69,9 +68,9 @@ for (const item of collection) {
       const available = file.size<=LIMIT
       const frames = Math.ceil(file.size/blockSize())
       const seconds = frames*Number($('interval').value)/1000
-      const duration = seconds<60 ? Math.ceil(seconds)+' 秒' : (seconds/60).toFixed(1)+' 分钟'
+      const duration = timeLabel(seconds)
       status(available ? frames+' 帧 · 一轮约 '+duration+'（不含绘制耗时）' :
-        '样本已校验，可预览或下载。当前二维码传输上限为 1 MiB。')
+        '样本已校验，可预览或下载。当前二维码传输上限为 100 MiB。')
       url = URL.createObjectURL(file)
       $('save').href = url
       $('save').download = file.name
@@ -96,7 +95,7 @@ const blockSize = () => Number($('block').value)
 function estimate() {
   const frames = Math.ceil(sample(selected).size/blockSize())
   const seconds = Math.ceil(frames * Number($('interval').value)/1000)
-  $('estimate').textContent = frames+' 帧 · 每轮约 '+seconds+' 秒（不含绘制耗时）'
+  $('estimate').textContent = frames+' 帧 · 每轮约 '+timeLabel(seconds)+'（不含绘制耗时）'
 }
 for (const key of ['1','5','10','20','50','100','500','loading.gif','test-document.pdf']) {
   const button = document.createElement('button')
@@ -163,15 +162,17 @@ async function send(file) {
   }
 }
 
-const percent = value => value === null ? '—' : (100*value).toFixed(1)+'%'
+const percent = value => value < 1 && value >= 0.9995 ? '<100%' : value === null ? '—' : (100*value).toFixed(1)+'%'
 function dashboard(receiver) {
   const metrics = new Metrics()
   const grid = $('grid')
+  const group = () => Math.ceil(receiver.count/1024)
+  let totals
   function render() {
     const m = metrics.read(performance.now(), receiver.size)
     $('rate').textContent = size(Math.round(m.rate))+'/s'
     $('elapsed').textContent = m.seconds.toFixed(1)+' 秒'
-    $('eta').textContent = m.eta === null ? '—' : Math.ceil(m.eta)+' 秒'
+    $('eta').textContent = m.eta === null ? '—' : timeLabel(m.eta)
     $('first').textContent = m.first === null && metrics.span ? '采集中' : percent(m.first)
     $('loss').textContent = percent(m.loss)
     $('duplicates').textContent = metrics.span ? metrics.duplicates : '—'
@@ -181,20 +182,31 @@ function dashboard(receiver) {
     if (!event) return
     if (!grid.children.length) {
       const cells = document.createDocumentFragment()
-      for (let i=0;i<count;i++) cells.append(document.createElement('i'))
+      const length = Math.ceil(count/group())
+      totals = new Uint16Array(length)
+      $('groupSize').textContent = group()===1 ? '分块进度' : '每格最多 '+group()+' 帧'
+      for (let i=0;i<length;i++) cells.append(document.createElement('i'))
       grid.append(cells)
       $('stats').hidden = false
       ticker = setInterval(render, 300)
     }
     if (event.sequence !== null && metrics.span) {
       const previous = metrics.origin + metrics.span - 1
-      for (let j=previous+1;j<Math.min(event.sequence,previous+count+1);j++) {
-        if (!receiver.parts.has(j%count)) grid.children[j%count].className = 'missed'
+      const stop = Math.min(event.sequence,previous+count+1)
+      for (let j=previous+1;j<stop;) {
+        const index = j%count
+        const cell = Math.floor(index/group())
+        if (grid.children[cell].className!=='ok') grid.children[cell].className = 'missed'
+        j += Math.min((cell+1)*group(),count)-index
       }
     }
     metrics.record(event, count, performance.now())
-    grid.children[event.i].className = 'ok'
-    if (receiver.parts.size === count) clearInterval(ticker)
+    const cell = Math.floor(event.i/group())
+    if (event.fresh) totals[cell]++
+    const node = grid.children[cell]
+    if (totals[cell]===Math.min(group(),count-cell*group())) node.className = 'ok'
+    else if (node.className!=='missed') node.className = 'partial'
+    if (receiver.received === count) clearInterval(ticker)
     render()
   }
 }
@@ -216,7 +228,7 @@ $('receive').onclick = $('retry').onclick = async () => {
   status('请允许使用摄像头。')
   try {
     const camera = await navigator.mediaDevices.getUserMedia({
-      video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}}
+      video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}
     })
     if (token !== session) return camera.getTracks().forEach(t => t.stop())
     stream = camera
@@ -235,14 +247,14 @@ $('receive').onclick = $('retry').onclick = async () => {
       const side = Math.min(video.videoWidth, video.videoHeight)
       if (!stream.active) return fail('相机已关闭，请重试。')
       if (side && video.readyState >= 2) {
-        const n = Math.min(900,side)
+        const n = Math.min(1200,side)
         if (canvas.width !== n || canvas.height !== n) canvas.width = canvas.height = n
         ctx.drawImage(video,(video.videoWidth-side)/2,(video.videoHeight-side)/2,side,side,0,0,n,n)
         const qr = window.jsQR(ctx.getImageData(0,0,n,n).data,n,n,{inversionAttempts:'dontInvert'})
         const fresh = qr && receiver.accept(qr.data)
         if (qr) update()
         if (fresh) {
-          const done = receiver.parts.size
+          const done = receiver.received
           $('info').textContent = receiver.name+' · '+size(receiver.size)+' · '+done+' / '+receiver.count+' 帧 · '+percent(done/receiver.count)+' · '+receiver.block+' B/帧'
           const bar = $('progress')
           bar.hidden = false

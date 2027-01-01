@@ -1,6 +1,6 @@
 // Q3 frames are independent, so a receiver can join at any point.
-export const blocks = [120, 240, 360, 480]
-export const LIMIT = 1024 * 1024
+export const blocks = [120, 240, 360, 480, 720, 960, 1200, 1400, 1800]
+export const LIMIT = 100 * 1024 * 1024
 const encode = bytes => btoa(String.fromCharCode(...bytes))
 const decode = text => Uint8Array.from(atob(text), c => c.charCodeAt(0))
 
@@ -11,7 +11,7 @@ async function digest(bytes) {
 export async function prepare(file, block = 240) {
   if (!blocks.includes(block)) throw Error('无效的分块大小')
   const id = crypto.getRandomValues(new Uint32Array(1))[0]
-  if (file.size > LIMIT) throw Error('文件超过 1 MiB，请选择小一点的文件。')
+  if (file.size > LIMIT) throw Error('文件超过 100 MiB，请选择小一点的文件。')
   const bytes = new Uint8Array(await file.arrayBuffer())
   const name = encode(new TextEncoder().encode(file.name))
   if (name.length > 344) throw Error('请缩短文件名后重试。')
@@ -25,15 +25,16 @@ export async function prepare(file, block = 240) {
 }
 
 export class Receiver {
-  parts = new Map()
+  received = 0
   accept(text) {
     this.event = null
-    if (text.length > 1100) return false
+    if (text.length > 2953) return false
     const fields = text.split('|')
     const [version, hash, length, filename, index, data] = fields
     const legacy = version === 'Q2'
-    if (!legacy && !/^Q3:(120|240|360|480):[0-9]{1,10}$/.test(version)) return false
+    if (!legacy && !/^Q3:[0-9]{3,4}:[0-9]{1,10}$/.test(version)) return false
     const block = legacy ? 240 : Number(version.split(':')[1])
+    if (!blocks.includes(block)) return false
     const size = Number(length), sequence = Number(index)
     const count = Math.max(1, Math.ceil(size / block))
     const i = sequence % count
@@ -41,34 +42,39 @@ export class Receiver {
     if (fields.length !== 6 || !/^[A-Za-z0-9+/]{43}=$/.test(hash) ||
         !/^\d+$/.test(length) || size > LIMIT || !/^\d+$/.test(index) ||
         sequence > 0xffffffff || (legacy && sequence >= count) || filename.length > 344 ||
-        (legacy ? this.parts.has(i) : sequence === this.lastSequence || (sequence < this.lastSequence && this.parts.has(i))) ||
+        (legacy ? this.seen?.[i] : sequence === this.lastSequence || (sequence < this.lastSequence && this.seen?.[i])) ||
         (this.key && this.key !== key)) return false
     try {
       const name = new TextDecoder('utf-8',{fatal:true}).decode(decode(filename))
         .replace(/[\\/\x00-\x1f\u202a-\u202e]/g, '_')
       const bytes = decode(data)
       if (!name || bytes.length !== Math.min(block, size - block * i)) return false
-      Object.assign(this, {key, name, hash, size, count, block})
+      if (!this.key) {
+        this.bytes = new Uint8Array(size)
+        this.seen = new Uint8Array(count)
+        Object.assign(this, {key, name, hash, size, count, block})
+      }
       if (!legacy) this.lastSequence = Math.max(sequence, this.lastSequence ?? 0)
-      const fresh = !this.parts.has(i)
+      const fresh = !this.seen?.[i]
       this.event = {i, sequence: legacy ? null : sequence, bytes: fresh ? bytes.length : 0, fresh}
       if (!fresh) return false
-      this.parts.set(i, bytes)
+      this.bytes.set(bytes, i * block)
+      this.seen[i] = 1
+      this.received++
       return true
     } catch { return false }
   }
 
   async assemble() {
-    if (this.parts.size !== this.count) throw Error('尚未收齐')
-    const bytes = new Uint8Array(this.size)
-    for (const [i, part] of this.parts) bytes.set(part, i * this.block)
+    if (this.received !== this.count) throw Error('尚未收齐')
+    const bytes = this.bytes
     if (await digest(bytes) !== this.hash) throw Error('文件校验失败，请重新扫描。')
     return new Blob([bytes], {type:'application/octet-stream'})
   }
 }
 
 export function draw(canvas, text, generator) {
-  const qr = generator(0, 'M')
+  const qr = generator(0, text.length > 2331 ? 'L' : 'M')
   qr.addData(text)
   qr.make()
   const n = qr.getModuleCount(), scale = 8
