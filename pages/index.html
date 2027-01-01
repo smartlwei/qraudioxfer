@@ -4,10 +4,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; media-src 'self' blob:; img-src 'self' blob:; frame-src blob:; object-src 'none'; base-uri 'none'">
 <title>光渡 · QR Audio Xfer</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <script defer src="vendor/qrcode.js"></script>
 <script defer src="vendor/jsQR.js"></script>
-<script type="module" src="app.js?v=4"></script>
+<script type="module" src="app.js?v=5"></script>
 <header><a href="./"><svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#4742ec"/><path d="M7 12h18l-5-5M27 22H9l5 5" stroke="white" fill="none" stroke-width="3"/></svg>光渡 <small>QR AUDIO XFER</small></a><button id="guide">使用说明 ？</button></header>
 <main>
 <section id="home">
@@ -53,6 +53,10 @@
 <label>播放间隔<select id="interval"><option value="650">慢速 · 650 ms</option><option selected value="350">标准 · 350 ms</option><option value="200">快速 · 200 ms</option><option value="125">极速 · 125 ms</option></select></label>
 </div><button class="primary" id="choose">选择文件</button><input hidden type="file" id="file"><button id="demo">试传示例文本</button>
 <section class="lab"><h3>测试中心</h3>
+<h4>小鸡打篮球 · 07 号球场</h4>
+<p>点选样本即可预览和下载。首次准备需联网，文件在本机解压。TXT 和 MP4 可直接传输，较大样本留作后续测试。</p>
+<div id="court"></div>
+<h4>快速传输测试</h4>
 <p>选择测试文件后开始播放。建议从 20 KiB 开始，两台手机可同时扫码。</p>
 <div id="samples"></div>
 <p id="estimate"></p>
@@ -71,6 +75,7 @@
 <div id="play" hidden><button id="pause">暂停</button><select aria-label="播放速度" id="speed"><option value="650">慢速</option><option selected value="350">标准</option><option value="200">快速</option><option value="125">极速</option></select><button id="finish">结束发送</button></div>
 <button hidden class="primary" id="retry">重新扫描</button>
 <a hidden class="primary" id="save">保存文件</a>
+<div hidden id="sampleActions"><button id="playSample">开始传输</button> <button id="returnLab">返回测试中心</button></div>
 <section hidden id="stats">
 <div class="metrics">
 <div>实时速度<b id="rate"></b></div><div>已用时间<b id="elapsed"></b></div><div>预计剩余<b id="eta"></b></div>

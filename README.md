@@ -17,3 +17,7 @@ Serve with `python3 -m http.server 8000 --directory pages` and open http://local
 Limit 1 MiB. Standard playback targets 350 ms/frame. Reloading clears progress. The historical docs describe the retired v1 prototype, including audio and checkpoint features that are absent from Q3.
 
 The sender test center includes deterministic text fixtures plus the original GIF and PDF from samples/. The receiver also accepts Q2 with limited statistics. The first cycle starts at the first decoded frame. Repeated scans of a stationary frame are ignored.
+
+## Court 07 benchmark files
+
+Send → Test center includes a six-second original cartoon and six companion fixtures from 1 KiB to 100 MiB. The selected fixture loads on demand from Pages, then decompresses and verifies locally. Load the desired fixture before disconnecting. Files over 1 MiB are for preview and download only. Run `node tests/court.mjs --export` to verify and export the complete set and SHA256SUMS into court-samples/. Files use format-specific padding to meet exact sizes. See README_zh.md for build instructions.

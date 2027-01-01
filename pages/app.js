@@ -1,5 +1,6 @@
+import {collection, unpack} from './court.js?v=5'
 import {identify, resetPreview} from './preview.js'
-import {Receiver, prepare, draw} from './transfer.js?v=4'
+import {Receiver, prepare, draw, LIMIT} from './transfer.js?v=5'
 import {sample} from './samples.js'
 import {Metrics} from './metrics.js'
 
@@ -24,6 +25,9 @@ function reset() {
   stopCamera()
   if (url) URL.revokeObjectURL(url)
   $('save').removeAttribute('href')
+  $('save').textContent = '保存文件'
+  $('playSample').onclick = null
+  $('sampleActions').hidden = true
   $('file').value = ''
   $('info').textContent = ''
   for (const id of ['work','picker','play','progress','save','code','retry']) $(id).hidden = true
@@ -46,6 +50,47 @@ $('send').onclick = () => {
 $('choose').onclick = () => $('file').click()
 $('file').onchange = () => send($('file').files[0])
 $('demo').onclick = () => send(new File(['你好，光渡！\nHello from QR Audio Xfer. 🌊'], 'hello.txt'))
+$('returnLab').onclick = () => $('send').onclick()
+for (const item of collection) {
+  const button = document.createElement('button')
+  button.textContent = item.ext.toUpperCase()+' · '+item.display
+  const caption = document.createElement('small')
+  caption.textContent = item.label
+  button.append(caption)
+  button.onclick = async () => {
+    const token = ++session
+    $('picker').hidden = true
+    $('title').textContent = item.label+' · '+item.display
+    status('正在准备样本并核对 SHA-256…')
+    try {
+      const {file,hash} = await unpack(item)
+      if (token!==session) return
+      identify(file,file.name,hash)
+      const available = file.size<=LIMIT
+      const frames = Math.ceil(file.size/blockSize())
+      const seconds = frames*Number($('interval').value)/1000
+      const duration = seconds<60 ? Math.ceil(seconds)+' 秒' : (seconds/60).toFixed(1)+' 分钟'
+      status(available ? frames+' 帧 · 一轮约 '+duration+'（不含绘制耗时）' :
+        '样本已校验，可预览或下载。当前二维码传输上限为 1 MiB。')
+      url = URL.createObjectURL(file)
+      $('save').href = url
+      $('save').download = file.name
+      $('save').textContent = '下载样本'
+      $('save').hidden = $('sampleActions').hidden = false
+      $('playSample').hidden = !available
+      $('playSample').onclick = () => {
+        openRole('发送文件')
+        return send(file)
+      }
+    } catch (error) {
+      if (token!==session) return
+      $('picker').hidden = false
+      $('title').textContent = '发送文件'
+      status(error instanceof TypeError ? '样本加载失败，请联网后重试。' : error.message)
+    }
+  }
+  $('court').append(button)
+}
 let selected = '20'
 const blockSize = () => Number($('block').value)
 function estimate() {

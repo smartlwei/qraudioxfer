@@ -103,3 +103,10 @@ summary{cursor:pointer}
 #work:has(#identity:not([hidden])){padding:12px}
 body:has(#identity:not([hidden])) header{padding-block:10px}
 }
+#court{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#court button{text-align:left;padding:10px 12px;font-size:15px;font-weight:650}
+#court small{display:block;letter-spacing:0;font:13px/1.6 system-ui}
+#court button:nth-child(-n+2){background:#dff8ef;border-color:#aadfcb;color:#155547}
+#court button:nth-child(5){grid-column:span 2}
+.lab h4{margin:18px 0 4px}
+#sampleActions{margin:14px auto 0}
