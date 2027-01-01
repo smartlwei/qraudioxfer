@@ -1,0 +1,50 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;color:#191938;background:radial-gradient(#e5e5f1 .8px,transparent 1px) 0 0/20px 20px,#fafaff;font:16px/1.6 system-ui,sans-serif}
+header,header a,.roles,strong{display:flex;align-items:center;justify-content:space-between}
+header{max-width:1120px;margin:auto;padding:28px 5%}
+a{text-decoration:none;color:inherit}
+header a{gap:10px;font-size:21px;font-weight:800}
+small{letter-spacing:1px;font:600 12px monospace;color:#71718a}
+button,select,.primary{font:inherit;color:inherit;border:1px solid #dedeea;border-radius:12px;padding:10px 17px;background:white;cursor:pointer}
+button:hover,select:hover{border-color:#5752ed}
+main{text-align:center;width:min(810px,92%);margin:auto}
+#home{padding:clamp(25px,9vh,108px) 0}
+h1{font-size:clamp(34px,5vw,52px);margin:0;letter-spacing:1px}
+p{margin:8px auto 24px;color:#64647c;overflow-wrap:anywhere}
+.roles{gap:24px;margin:44px auto 32px}
+.roles button{flex:1;text-align:left;padding:30px 32px 36px;background:#ededff;border-color:#d4d4ff;border-radius:26px;color:#50517c;transition:transform .2s,box-shadow .2s}
+.roles #receive{background:#dff8ef;border-color:#b6e7d7;color:#356458}
+.roles button:hover{transform:translateY(-5px);box-shadow:0 16px 30px #20265e10}
+.roles svg{width:100%;height:156px}
+strong{font-size:26px;margin:25px 0 6px;color:#191938}
+span{border-radius:50%;background:#4742ed;color:white;width:42px;text-align:center;line-height:42px}
+#receive span{background:#087e67}
+.note,header button,#back{font-size:14px}
+#work,dialog{padding:24px;border:1px solid #dedeea;border-radius:24px;background:white;max-width:590px;margin:auto}
+dialog{width:92%}
+dialog::backdrop{background:#14153377}
+form{float:right}
+h2{margin:12px 0}
+#picker{padding:50px 0;background:#f5f5ff;border:2px dashed #cbcaff;border-radius:18px}
+.primary{display:inline-block;background:#4742ed;color:white;border:none;font-weight:600;padding:14px 28px}
+#demo{display:block;margin:16px auto 0}
+canvas,video{width:min(100%,52vh);display:block;margin:auto;border-radius:12px;max-height:55vh;object-fit:contain}
+canvas{image-rendering:pixelated}
+progress{width:90%;accent-color:#4742ed;display:block;margin:0 auto 16px}
+#info{margin:12px auto}
+#play{display:flex;justify-content:center;gap:8px}
+@media(max-width:650px){
+header{padding:17px 4%}
+small{display:none}
+.roles{flex-direction:column;gap:16px;margin:30px auto}
+.roles button{width:100%;padding:18px;font-size:13px}
+.roles svg{width:34%;height:100px;float:left;margin-right:10px}
+strong{font-size:21px;margin:15px 0 8px}
+span{width:30px;line-height:30px}
+#work{padding:12px}
+button,select{padding:9px 12px}
+.note{font-size:12px}
+}
+h2{overflow-wrap:anywhere}
+video{aspect-ratio:1;object-fit:cover}

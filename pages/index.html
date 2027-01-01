@@ -1,20 +1,65 @@
 <!doctype html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>qraudioxfer docs</title>
-  <style>body{font-family:system-ui,Arial;margin:40px}a{display:block;margin:8px 0}</style>
-</head>
-<body>
-  <h1>qraudioxfer</h1>
-  <p>Documentation and quick links for the QR+Audio hybrid transfer tool.</p>
-  <a href="README.html">Root README</a>
-  <a href="README_zh.html">中文 README</a>
-  <a href="docs/README.html">Docs Overview</a>
-  <a href="docs/architecture.html">Architecture</a>
-  <a href="docs/protocol.html">Protocol</a>
-  <a href="docs/usage.html">Usage</a>
-  <a href="qr_file_transfer.html">QR+Audio 原型工具</a>
-</body>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; media-src 'self' blob:; object-src 'none'; base-uri 'none'">
+<title>光渡 · QR Audio Xfer</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="vendor/qrcode.js"></script>
+<script defer src="vendor/jsQR.js"></script>
+<script type="module" src="app.js"></script>
+<header><a href="./"><svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#4742ec"/><path d="M7 12h18l-5-5M27 22H9l5 5" stroke="white" fill="none" stroke-width="3"/></svg>光渡 <small>QR AUDIO XFER</small></a><button id="guide">使用说明 ？</button></header>
+<main>
+<section id="home">
+<h1>面对面传文件</h1>
+<p>两台设备打开此页，分别选择发送和接收。</p>
+<div class="roles">
+<button id="send">
+<svg viewBox="0 0 240 126" aria-hidden="true">
+<ellipse cx="118" cy="112" rx="92" ry="7" fill="#d5d6ff"/>
+<g stroke="#232258" stroke-width="3" stroke-linejoin="round">
+<rect x="45" y="16" width="145" height="89" rx="9" fill="#8989ff"/>
+<rect x="52" y="23" width="131" height="76" rx="4" fill="#fff"/>
+<path d="M29 100h177l-9 10H39Z" fill="#b2b2ff"/>
+<path d="M98 100h40l-4 4h-32Z" fill="#6866ed"/>
+<path d="M94 40h32l14 14v32H94Z" fill="#dadbff"/><path d="M126 40v14h14M103 64h28m-28 10h19" fill="none"/>
+<circle cx="175" cy="47" r="28" fill="#514aff"/>
+<path d="M175 61V34m-12 12 12-12 12 12" stroke="white" stroke-width="4" fill="none"/>
+</g><path d="M28 43v16m-8-8h16m174 27h12m-6-6v12" stroke="#7069fa" stroke-width="3"/></svg>
+<strong>发送文件 <span>↗</span></strong>选择文件，展示动态二维码</button>
+<button id="receive">
+<svg viewBox="0 0 240 126" aria-hidden="true">
+<ellipse cx="120" cy="112" rx="75" ry="7" fill="#b5e8d6"/>
+<g stroke="#103e3d" stroke-width="3" stroke-linejoin="round">
+<rect x="87" y="5" width="65" height="108" rx="11" fill="#55cfa9"/>
+<rect x="92" y="11" width="55" height="95" rx="7" fill="white"/>
+<path d="M110 17h19m-18 83h17"/>
+<path d="M101 50V39h11m15 0h11v11m0 15v11h-11m-15 0h-11V65" fill="none"/>
+<path d="M108 46h9v9h-9zm14 0h9v9h-9zm-14 14h9v9h-9zm15 0h3v4h-3zm7 7h1v2h-1z" fill="#103e3d"/>
+<circle cx="77" cy="74" r="26" fill="#16af89"/>
+<path d="M77 61v26M66 76l11 11 11-11" stroke="white" stroke-width="4" fill="none"/>
+</g><path d="M60 19v16m-8-8h16m112 54h14m-7-7v14" stroke="#16af89" stroke-width="3"/></svg>
+<strong>接收文件 <span>↙</span></strong>打开摄像头，扫描另一台设备</button>
+</div>
+<p class="note">文件仅通过屏幕传递 · 无需登录 · 不上传服务器</p>
+</section>
+<section id="work" hidden>
+<button id="back">← 重新选择角色</button>
+<h2 id="title"></h2>
+<p id="status" role="status"></p>
+<div id="picker"><button class="primary" id="choose">选择文件</button><input hidden type="file" id="file"><button id="demo">试传示例文本</button></div>
+<canvas hidden id="code"></canvas>
+<video hidden autoplay muted playsinline id="video"></video>
+<p id="info"></p>
+<progress hidden id="progress"></progress>
+<div id="play" hidden><button id="pause">暂停</button><select aria-label="播放速度" id="speed"><option value="650">慢速</option><option selected value="350">标准</option><option value="200">快速</option></select><button id="finish">结束发送</button></div>
+<button hidden class="primary" id="retry">重新扫描</button>
+<a hidden class="primary" id="save">保存文件</a>
+</section>
+</main>
+<dialog><form method="dialog"><button>关闭 ×</button></form><h2>如何传文件？</h2>
+<p>两台设备加载完页面后即可断网。发送端选好文件后会自动循环播放二维码，接收端允许摄像头访问后对准整个码。</p>
+<p>漏扫的帧会在下一轮补齐。识别困难时请放慢播放、提高屏幕亮度或调整距离，避免反光。</p>
+<p>接收端校验通过后点击保存，再手动结束发送。传输未加密，请避免旁人拍摄，只打开可信文件。</p>
+<p>每帧最多 240 字节，适合小文件。标准速度下 100 KiB 一轮约需 2 分半钟。刷新会清空进度。</p></dialog>
 </html>
