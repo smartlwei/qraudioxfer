@@ -127,3 +127,13 @@ body:has(#identity:not([hidden])) header{padding-block:10px}
 #channels{max-width:100%;flex-wrap:wrap;justify-content:center}
 #channels button{padding-inline:clamp(9px,3vw,24px)}
 #capacityHint{font-size:14px;margin:0 auto 10px}
+#history{max-width:590px;padding:14px 18px;background:#fff;border:1px solid #dedeea;border-radius:16px;text-align:left;margin:16px auto}
+#history summary{color:#3937b8;font-weight:600}
+#history p{margin:8px 0}
+#records>div{border-top:1px solid #e5e5ef;padding:10px 0}
+#records button{margin-right:10px;font-size:14px;padding:7px 14px}
+#storageNote{color:#535778;font-size:13px;margin:8px 0}
+@media(max-width:520px){
+#channels button{font-size:13px;padding:9px 7px}
+#home{padding-top:15px}
+}

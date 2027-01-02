@@ -1,5 +1,5 @@
 import {captureModule} from './capture.js'
-import {modulate,Demodulator} from './modem.js?v=8'
+import {modulate,Demodulator} from './modem.js?v=9'
 
 export class Sound {
   constructor() {
@@ -18,7 +18,9 @@ export class Sound {
     this.source = source
     source.buffer = buffer
     source.connect(ctx.destination)
+    this.speaking=true
     source.onended = () => {
+      this.speaking=false
       source.disconnect()
       if (!this.closed) done()
     }
@@ -38,7 +40,7 @@ export class Sound {
     this.input = input
     input.onprocessorerror = () => fail('音频采集已中断，请重试。')
     input.port.onmessage = ({data}) => {
-      if (this.closed) return
+      if (this.closed || this.speaking) return
       let peak = 0
       for (const v of data) peak = Math.max(peak,Math.abs(v))
       level(Math.min(1,Math.sqrt(peak)*1.8))
@@ -48,6 +50,14 @@ export class Sound {
     this.mic.connect(input)
     input.connect(ctx.destination)
   }
+  stopCapture() {
+    if (!this.input) return
+    this.input.port.onmessage=null
+    this.input.port.close()
+    this.input.disconnect()
+    this.mic?.disconnect()
+    this.input=null
+  }
   close() {
     if (this.closed) return
     this.closed = true
@@ -56,11 +66,7 @@ export class Sound {
       this.source.stop()
       this.source.disconnect()
     }
-    if (this.input) {
-      this.input.port.close()
-      this.input.disconnect()
-    }
-    this.mic?.disconnect()
+    this.stopCapture()
     this.ctx.close().catch(()=>{})
   }
 }

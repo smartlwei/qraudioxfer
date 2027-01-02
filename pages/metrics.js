@@ -1,6 +1,7 @@
 export class Metrics {
   recent = []
   received = 0
+  initial = 0
   seen = 0
   duplicates = 0
   first = 0
@@ -23,7 +24,7 @@ export class Metrics {
     const rate = this.recent.reduce((sum, e) => sum + e.bytes, 0) / Math.max(1, Math.min(seconds,3))
     return {
       seconds, rate,
-      eta: size === this.received ? 0 : seconds && rate && this.received ? seconds * (size-this.received)/this.received : null,
+      eta: size === this.initial+this.received ? 0 : seconds && rate && this.received ? seconds * (size-this.initial-this.received)/this.received : null,
       first: this.span >= this.count ? this.first/this.count : null,
       loss: this.span ? 1-this.seen/this.span : null
     }

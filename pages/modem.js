@@ -3,7 +3,7 @@
 export const AUDIO_BLOCK = 120
 const PERIOD = .015
 const SYNC = [0,15,0,15,3,12,5,9,1,14,7,4,11,2,13,6]
-const MIN = 53, MAX = MIN + 258 + AUDIO_BLOCK
+const MIN = 53, MAX = 56 + 258 + 240
 const frequency = i => 1000 + 200*i
 const from64 = s => Uint8Array.from(atob(s),c=>c.charCodeAt(0))
 const to64 = bytes => btoa(String.fromCharCode(...bytes))
@@ -27,13 +27,30 @@ function packAck(ack) {
   view.setUint32(12,ack.base)
   bytes.set(ack.mask,16)
   bytes[28]=ack.capacity
-  bytes[29]=ack.done?1:0
+  bytes[29]=(ack.done?1:0)|(ack.resume?2:0)
   view.setUint32(30,crc(bytes.subarray(0,30)))
   return bytes
 }
 function packet(frame) {
   if (typeof frame!=='string') return packAck(frame)
-  const [version,hash,length,name,index,data] = frame.split('|')
+  const [version,hash,length,name,index,data,group] = frame.split('|')
+  if (version.startsWith('Q5:')) {
+    const filename=from64(name), body=from64(group)
+    if (body.length>240 || filename.length>258) throw Error('声音包过大')
+    const bytes=new Uint8Array(56+filename.length+body.length)
+    const view=new DataView(bytes.buffer)
+    view.setUint32(0,Number(version.slice(3)))
+    view.setUint32(4,Number(index))
+    view.setUint32(8,Number(length))
+    bytes.set(from64(hash),12)
+    view.setUint16(44,filename.length|0x8000)
+    view.setUint16(46,bytes.length)
+    view.setUint32(48,Number(data))
+    bytes.set(filename,52)
+    bytes.set(body,52+filename.length)
+    view.setUint32(bytes.length-4,crc(bytes.subarray(0,-4)))
+    return bytes
+  }
   if (!version.startsWith('Q3:120:')) throw Error('声音通道需要 120 B 分块')
   const filename = from64(name), body = from64(data)
   const bytes = new Uint8Array(52+filename.length+body.length)
@@ -53,13 +70,16 @@ function packet(frame) {
 function unpack(bytes) {
   const view = new DataView(bytes.buffer)
   if (bytes.length===ACK_SIZE) {
-    if (bytes[29]>1 || view.getUint32(30)!==crc(bytes.subarray(0,30))) return null
+    if (bytes[29]>3 || view.getUint32(30)!==crc(bytes.subarray(0,30))) return null
     return {id:view.getUint32(0),peer:view.getUint32(4),report:view.getUint32(8),
-      base:view.getUint32(12),mask:bytes.slice(16,28),capacity:bytes[28],done:!!bytes[29]}
+      base:view.getUint32(12),mask:bytes.slice(16,28),capacity:bytes[28],done:!!(bytes[29]&1),...(bytes[29]&2?{resume:true}:{})}
   }
-  const end = 48+view.getUint16(44)
+  const adaptive=!!(view.getUint16(44)&0x8000)
+  const end = (adaptive?52:48)+(view.getUint16(44)&0x7fff)
   if (end>bytes.length-4 || view.getUint16(46)!==bytes.length ||
       view.getUint32(bytes.length-4)!==crc(bytes.subarray(0,-4))) return null
+  if (adaptive) return ['Q5:'+view.getUint32(0),to64(bytes.subarray(12,44)),view.getUint32(8),
+    to64(bytes.subarray(52,end)),view.getUint32(4),view.getUint32(48),to64(bytes.subarray(end,-4))].join('|')
   return ['Q3:120:'+view.getUint32(0),to64(bytes.subarray(12,44)),view.getUint32(8),
     to64(bytes.subarray(48,end)),view.getUint32(4),to64(bytes.subarray(end,-4))].join('|')
 }

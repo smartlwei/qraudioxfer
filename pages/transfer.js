@@ -9,7 +9,7 @@ async function digest(bytes) {
 }
 
 export async function prepare(file, block = 240) {
-  if (!blocks.includes(block)) throw Error('无效的分块大小')
+  if (block!==60 && !blocks.includes(block)) throw Error('无效的分块大小')
   const id = crypto.getRandomValues(new Uint32Array(1))[0]
   if (file.size > LIMIT) throw Error('文件超过 100 MiB，请选择小一点的文件。')
   const bytes = new Uint8Array(await file.arrayBuffer())
@@ -18,9 +18,9 @@ export async function prepare(file, block = 240) {
   const hash = await digest(bytes)
   const header = ['Q3:'+block+':'+id, hash, bytes.length, name].join('|')
   const count = Math.max(1, Math.ceil(bytes.length / block))
-  return {count, hash, id, group(start,stop,serial) {
-    if (block!==120 || start<0 || stop>count || stop<=start || stop-start>15) throw Error('分组越界')
-    return ['Q4:'+id,hash,bytes.length,name,start,serial,
+  return {count, hash, id, block, group(start,stop,serial) {
+    if (![60,120].includes(block) || start<0 || stop>count || stop<=start || stop-start>(block===60?4:15)) throw Error('分组越界')
+    return [(block===60?'Q5:':'Q4:')+id,hash,bytes.length,name,start,serial,
       encode(bytes.subarray(start*block,stop*block))].join('|')
   }, frame(sequence) {
     const i = sequence % count
@@ -30,15 +30,15 @@ export async function prepare(file, block = 240) {
 
 export class Receiver {
   received = 0
-  accept(text) {
+  accept(text,internal=false) {
     this.event = null
     if (text.length > 2953) return false
     const fields = text.split('|')
     const [version, hash, length, filename, index, data] = fields
     const legacy = version === 'Q2'
-    if (!legacy && !/^Q3:[0-9]{3,4}:[0-9]{1,10}$/.test(version)) return false
+    if (!legacy && !/^Q3:[0-9]{2,4}:[0-9]{1,10}$/.test(version)) return false
     const block = legacy ? 240 : Number(version.split(':')[1])
-    if (!blocks.includes(block)) return false
+    if (!blocks.includes(block) && !(internal && block===60)) return false
     const size = Number(length), sequence = Number(index)
     const count = Math.max(1, Math.ceil(size / block))
     const i = sequence % count

@@ -108,7 +108,7 @@ globalThis.AudioWorkletNode = class {
   port={close(){}}
   constructor(){
     worklet=this
-    processor.port={postMessage:data=>this.port.onmessage({data})}
+    processor.port={postMessage:data=>this.port.onmessage?.({data})}
   }
   connect(){}
   disconnect(){}
@@ -197,3 +197,27 @@ assert.equal(result.id,receipt.id)
 assert.equal(result.done,true)
 ui.back.onclick()
 console.log('Cooperative sender and receiver UI with verified acoustic receipt OK')
+
+// Run the adaptive voice roles separately against real modulated samples.
+ui.talk.onclick()
+ui.send.onclick()
+await ui.demo.onclick()
+signal=null
+await ui.broadcast.onclick()
+await Promise.resolve()
+let voiceFrame
+new Demodulator(48000,v=>voiceFrame=v).push(signal)
+assert.match(voiceFrame,/^Q5:/)
+const waveform=signal
+ui.finish.onclick()
+await ui.receive.onclick()
+assert.equal(request.video,false)
+signal=null
+for(let i=0;i<waveform.length;i+=128) processor.process([[waveform.subarray(i,i+128)]])
+for(let i=0;i<80&&!signal;i++) await new Promise(resolve=>setTimeout(resolve,10))
+let voiceAck
+new Demodulator(48000,v=>voiceAck=v).push(signal)
+assert.equal(voiceAck.done,true)
+assert.equal(ui.save.hidden,false)
+ui.back.onclick()
+console.log('Adaptive voice UI and completion ACK OK')

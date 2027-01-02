@@ -1,11 +1,13 @@
-import {cooperativeSender,cooperativeReceiver} from './cooperate.js?v=8'
-import {Sound} from './sound.js?v=8'
-import {audioSeconds,AUDIO_BLOCK} from './modem.js?v=8'
+import {Checkpoint,incomplete,discard} from './checkpoint.js?v=9'
+import {links,chooseLink} from './transports.js?v=9'
+import {cooperativeSender,cooperativeReceiver} from './cooperate.js?v=9'
+import {Sound} from './sound.js?v=9'
+import {audioSeconds,AUDIO_BLOCK} from './modem.js?v=9'
 import {collection, unpack} from './court.js?v=6'
 import {identify, resetPreview} from './preview.js?v=6'
-import {Receiver, prepare, draw, LIMIT} from './transfer.js?v=8'
+import {Receiver, prepare, draw, LIMIT} from './transfer.js?v=9'
 import {sample} from './samples.js'
-import {Metrics} from './metrics.js'
+import {Metrics} from './metrics.js?v=9'
 
 const $ = id => document.getElementById(id)
 const timeLabel = s => s>=3600 ? (s/3600).toFixed(1)+' 小时' : s>=60 ? (s/60).toFixed(1)+' 分钟' : Math.ceil(s)+' 秒'
@@ -15,15 +17,15 @@ let ticker
 let session = 0, timer, stream, url, paused
 let mode = 'optical', sound
 let coordination, opticalBlock, feedbackBlock='960'
-const cooperative = () => mode==='cooperative'
-const audio = () => mode==='acoustic' || mode==='dual'
-const visual = () => mode!=='acoustic'
-const labels = {optical:'二维码',acoustic:'声音',dual:'双通道',cooperative:'协同'}
+const cooperative = () => !!links[mode]?.available
+const audio = () => ['acoustic','dual','talk'].includes(mode)
+const visual = () => mode!=='acoustic' && mode!=='talk'
+const labels = {optical:'二维码',acoustic:'声音',dual:'双通道',cooperative:links.cooperative.label,talk:links.talk.label}
 for (const id of Object.keys(labels)) $(id).onclick = () => {
-  if (id==='cooperative' && !cooperative()) {
+  if (id==='cooperative' && mode!=='cooperative') {
     opticalBlock=$('block').value
     $('block').value=feedbackBlock
-  } else if (id!=='cooperative' && cooperative()) {
+  } else if (id!=='cooperative' && mode==='cooperative') {
     feedbackBlock=$('block').value
     $('block').value=opticalBlock
   }
@@ -37,11 +39,62 @@ for (const id of Object.keys(labels)) $(id).onclick = () => {
     $('receiveHint').textContent='扫描二维码，用扬声器回传进度'
     $('channelHint').textContent='一对一 · 接收端会间歇发声，请低音量外放'
   }
-  $('capacityHint').hidden=!cooperative()
+  if (mode==='talk') {
+    $('sendHint').textContent='播放数据音，等待接收回音'
+    $('receiveHint').textContent='接收数据音，自动回传进度'
+    $('channelHint').textContent='双向声音 · 双方允许麦克风，低音量外放'
+  }
+  $('capacityHint').hidden=mode!=='cooperative'
   $('settings').hidden = !visual()
   $('capacity').hidden = audio()
   estimate()
 }
+let checkpoint, wake, keeping=false
+async function keepAwake(enabled) {
+  keeping=enabled
+  if (!enabled) {
+    wake?.release().catch(()=>{})
+    wake=null
+  } else if (!wake && navigator.wakeLock && !document.hidden) {
+    try {
+      const lock=await navigator.wakeLock.request('screen')
+      if (!keeping || wake) return lock.release()
+      wake=lock
+      lock.addEventListener('release',()=>{if(wake===lock) wake=null})
+    } catch { /* optional on battery-saving devices */ }
+  }
+}
+document.addEventListener?.('visibilitychange',()=>{
+  if (document.hidden) checkpoint?.flush()
+  else if (keeping) keepAwake(true)
+})
+async function listSaved() {
+  if (!globalThis.indexedDB) return
+  try {
+    const items=await incomplete()
+    $('history').hidden=!items.length
+    $('historyLabel').textContent='本机断点 · '+items.length+' 个未完成文件'
+    $('records').replaceChildren()
+    for (const item of items) {
+      const row=document.createElement('div')
+      const desc=document.createElement('p')
+      desc.textContent=item.name+' · '+size(item.size)+' · '+item.received+'/'+item.count+' 块 · '+labels[item.mode]+' · '+item.block+' B/块'
+      const resume=document.createElement('button')
+      resume.textContent='继续接收'
+      resume.onclick=()=>{ $(item.mode).onclick(); $('receive').onclick() }
+      const remove=document.createElement('button')
+      remove.textContent='删除'
+      remove.onclick=async()=>{
+        if (!confirm('删除本机断点？'+item.name)) return
+        try { await discard(item.key);await listSaved() }
+        catch { remove.textContent='删除失败' }
+      }
+      row.append(desc,resume,remove)
+      $('records').append(row)
+    }
+  } catch { $('history').hidden=true }
+}
+listSaved()
 function stopMedia(keepFeedback=false) {
   if (!keepFeedback) {
     coordination?.close()
@@ -59,6 +112,10 @@ function stopMedia(keepFeedback=false) {
   $('video').hidden = true
 }
 function reset() {
+  keepAwake(false)
+  checkpoint?.flush().then(listSaved)
+  checkpoint=null
+  $('storageNote').hidden=true
   resetPreview()
   $('pause').onclick = null
   session++
@@ -89,7 +146,8 @@ window.addEventListener('pagehide',reset)
 $('send').onclick = () => {
   openRole('发送文件')
   $('picker').hidden = false
-  if (cooperative()) return status('请先让接收端开启协同模式。选好文件后开启麦克风。')
+  if (mode==='talk') return status('请先开启接收端，双方低音量外放。自动调整 60–240 B/包。')
+  if (cooperative()) return status('请先让接收端开启扫码协同。选好文件后开启麦克风。')
   status(audio()?'声音每帧 120 B，适合小文件。选好后点击播放。':'选择后自动展示二维码，或将文件拖到这里。上限 100 MiB。')
 }
 $('choose').onclick = () => $('file').click()
@@ -134,6 +192,7 @@ for (const item of collection) {
 let selected = '20'
 const blockSize = () => audio()?AUDIO_BLOCK:Number($('block').value)
 function prediction(file) {
+  if (mode==='talk') return Math.max(1,Math.ceil(file.size/60))+' 块 · 每包 60–240 B，自动调节'
   if (cooperative()) return Math.max(1,Math.ceil(file.size/120))+' 块 · 自适应容量上限 '+Math.floor(blockSize()/120)*120+' B/码'
   const frames = Math.max(1,Math.ceil(file.size/blockSize()))
   const qr = visual()?'二维码 '+timeLabel(frames*Number($('interval').value)/1000):''
@@ -169,15 +228,16 @@ async function send(file) {
   $('picker').hidden = true
   status('正在准备文件…')
   try {
-    const data = await prepare(file, cooperative()?120:blockSize())
+    const data = await prepare(file, cooperative()?chooseLink(mode).unit:blockSize())
     if (token !== session) return
+    keepAwake(true)
     let sequence = 0, acousticSequence = 0, started = false
     $('speed').value = $('interval').value
     paused = false
     $('pause').textContent = '暂停'
     $('title').textContent = file.name+' · '+size(file.size)
     if (cooperative()) {
-      const controller=coordination=cooperativeSender(data,blockSize())
+      const controller=coordination=cooperativeSender(data,mode==='talk'?240:blockSize(),chooseLink(mode),()=>keepAwake(false))
       identify(file,file.name,data.hash,()=>controller.preview())
       return
     }
@@ -253,7 +313,7 @@ async function send(file) {
 }
 
 const percent = value => value < 1 && value >= 0.9995 ? '<100%' : value === null ? '—' : (100*value).toFixed(1)+'%'
-function dashboard(receiver) {
+function dashboard(receiver,save) {
   const metrics = new Metrics()
   const grid = $('grid')
   const group = () => Math.ceil(receiver.count/1024)
@@ -267,7 +327,7 @@ function dashboard(receiver) {
     $('loss').textContent = percent(m.loss)
     $('duplicates').textContent = metrics.span ? metrics.duplicates : '—'
   }
-  return () => {
+  return (restored=false) => {
     const {count, event} = receiver
     if (!event) return
     if (!grid.children.length) {
@@ -280,6 +340,22 @@ function dashboard(receiver) {
       $('stats').hidden = false
       ticker = setInterval(render, 300)
     }
+    if (restored) {
+      totals.fill(0)
+      metrics.initial=0
+      for (let i=0;i<count;i++) if (receiver.seen[i]) {
+        totals[Math.floor(i/group())]++
+        metrics.initial+=Math.min(receiver.block,receiver.size-i*receiver.block)
+      }
+      metrics.initial-=metrics.received
+      for (let i=0;i<totals.length;i++) {
+        grid.children[i].className=totals[i]===Math.min(group(),count-i*group())?'ok':totals[i]?'partial':''
+      }
+      if (receiver.received===count) clearInterval(ticker)
+      render()
+      return
+    }
+    if (event.fresh) save.mark(event.i)
     if (event.sequence !== null && metrics.span) {
       const previous = metrics.origin + metrics.span - 1
       const stop = Math.min(event.sequence,previous+count+1)
@@ -305,7 +381,13 @@ $('receive').onclick = $('retry').onclick = async () => {
   openRole('接收文件')
   const token = session
   const video = $('video'), receiver = new Receiver()
-  const update = dashboard(receiver)
+  const save=checkpoint=new Checkpoint(receiver,mode,message=>{
+    if (session!==token || finished) return
+    $('storageNote').hidden=false
+    $('storageNote').textContent=message
+  })
+  const update = dashboard(receiver,save)
+  let restoring=false, pending=[]
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d',{willReadFrequently:true})
   let finished = false, errors = 0, heard = 0, scanned = 0
@@ -314,6 +396,8 @@ $('receive').onclick = $('retry').onclick = async () => {
   function fail(message) {
     if (session !== token) return
     finished = true
+    save.flush()
+    keepAwake(false)
     clearTimeout(timer)
     clearInterval(ticker)
     stopMedia()
@@ -324,12 +408,35 @@ $('receive').onclick = $('retry').onclick = async () => {
     if (token!==session || finished) return
     try {
       if (typeof text!=='string') return
+      if (restoring) {
+        if (pending.length<16 && pending.at(-1)?.[0]!==text) pending.push([text,source])
+        return
+      }
+      const first=!receiver.key
       const fresh = cooperative()?coordination.ingest(text):receiver.accept(text)
       if (mode==='dual' && receiver.event) receiver.event.sequence = null
       if (!cooperative()) update()
       if (fresh) source==='audio'?heard++:scanned++
-      if (audio()) $('soundNote').textContent = '声音新增 '+heard+' 帧 · 坏帧 '+errors+(visual()?' · 扫码新增 '+scanned+' 帧':'')
+      if (audio() && !cooperative()) $('soundNote').textContent = '声音新增 '+heard+' 帧 · 坏帧 '+errors+(visual()?' · 扫码新增 '+scanned+' 帧':'')
       if (!fresh) return
+      if (first) {
+        restoring=true
+        let meta
+        if (receiver.received!==receiver.count) {
+          try { meta=await save.restore() } catch { save.unavailable() }
+        }
+        if (session!==token || finished) return
+        if (save.restored) update(true)
+        if (cooperative()) {
+          save.feedback=coordination.feedback
+          coordination.ready(meta)
+        }
+        if (receiver.received!==receiver.count) save.flush()
+        restoring=false
+        if (pending.length) queueMicrotask(()=>{
+          for (const [frame,channel] of pending.splice(0)) accept(frame,channel)
+        })
+      }
       const done = receiver.received
       const counts = mode==='dual'?' · 扫码 '+scanned+' / 声音 '+heard:''
       $('info').textContent = receiver.name+' · '+size(receiver.size)+' · '+done+' / '+receiver.count+(cooperative()?' 块 · ':' 帧 · ')+percent(done/receiver.count)+(cooperative()?'':' · '+receiver.block+' B/帧')+counts
@@ -343,8 +450,12 @@ $('receive').onclick = $('retry').onclick = async () => {
       clearTimeout(timer)
       stopMedia(cooperative())
       status('正在校验…')
-      const blob = await receiver.assemble()
+      let blob
+      try { blob=await receiver.assemble() }
+      finally { await save.remove().catch(()=>{}) }
       if (token !== session) return
+      keepAwake(false)
+      $('storageNote').hidden=true
       if (cooperative()) coordination.verified()
       identify(blob,receiver.name,receiver.hash)
       url = URL.createObjectURL(blob)
@@ -357,8 +468,8 @@ $('receive').onclick = $('retry').onclick = async () => {
   const devices = mode==='dual'?'摄像头和麦克风':audio()?'麦克风':'摄像头'
   status('请允许使用'+devices+'。')
   try {
-    if (cooperative()) coordination=cooperativeReceiver(receiver,update)
-    const active = audio() ? new Sound() : null
+    if (cooperative()) coordination=cooperativeReceiver(receiver,update,chooseLink(mode))
+    const active = audio() && !cooperative() ? new Sound() : null
     sound = active
     active?.ctx.resume().catch(()=>{})
     const media = await navigator.mediaDevices.getUserMedia({
@@ -367,8 +478,13 @@ $('receive').onclick = $('retry').onclick = async () => {
     })
     if (token!==session) return media.getTracks().forEach(t=>t.stop())
     stream = media
+    keepAwake(true)
     for (const track of media.getTracks()) track.onended = () => {
       if (!finished) fail(devices+'已关闭，请重试。')
+    }
+    if (mode==='talk') {
+      await coordination.listen(media,accept,fail)
+      if (token!==session || finished) return
     }
     if (active) {
       active.stream = media
